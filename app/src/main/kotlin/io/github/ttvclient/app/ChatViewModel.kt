@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.ttvclient.chat.ChatEvent
+import io.github.ttvclient.chat.ChatLinks
 import io.github.ttvclient.chat.ChatMessage
 import io.github.ttvclient.chat.TwitchChatClient
 import io.github.ttvclient.emotes.EmoteMap
@@ -29,6 +30,10 @@ data class UiMessage(
     val nameColor: Int,
     val isAction: Boolean,
     val segments: List<Segment>,
+    /** GIPHY GIFs sent with the message, drawn under the text. */
+    val gifUrls: List<String> = emptyList(),
+    /** First link in the message, previewed under the text (not for GIF messages). */
+    val previewUrl: String? = null,
 )
 
 class ChatViewModel(
@@ -114,14 +119,27 @@ class ChatViewModel(
         }
     }
 
-    private fun ChatMessage.toUi(map: EmoteMap) = UiMessage(
-        id = id,
-        userId = userId,
-        name = displayName,
-        nameColor = NameColors.readable(color, login),
-        isAction = isAction,
-        segments = MessageTokenizer.tokenize(text, twitchEmotes, map),
-    )
+    private fun ChatMessage.toUi(map: EmoteMap): UiMessage {
+        // Hide the "[Foo GIF by Bar]" placeholder. Blanking with spaces keeps emote indices valid.
+        val shown = if (gifs.isEmpty()) text else {
+            val chars = text.toCharArray()
+            for (g in gifs) for (i in g.start until g.endExclusive.coerceAtMost(chars.size)) chars[i] = ' '
+            String(chars)
+        }
+        return UiMessage(
+            id = id,
+            userId = userId,
+            name = displayName,
+            nameColor = NameColors.readable(color, login),
+            isAction = isAction,
+            segments = MessageTokenizer.tokenize(shown, twitchEmotes, map).trimBlankText(),
+            gifUrls = gifs.map { it.url },
+            previewUrl = if (gifs.isEmpty()) ChatLinks.find(text).firstOrNull()?.url else null,
+        )
+    }
+
+    private fun List<Segment>.trimBlankText(): List<Segment> =
+        dropWhile { it is Segment.Text && it.text.isBlank() }.dropLastWhile { it is Segment.Text && it.text.isBlank() }
 
     companion object {
         const val MAX_MESSAGES = 150

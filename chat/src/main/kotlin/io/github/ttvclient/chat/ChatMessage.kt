@@ -5,6 +5,13 @@ data class TwitchEmoteRange(val id: String, val start: Int, val endExclusive: In
 
 data class Badge(val setId: String, val version: String)
 
+/**
+ * A GIPHY GIF from the PRIVMSG `gifs` tag. [start]/[endExclusive] are UTF-16 indices of the
+ * placeholder text Twitch puts in the message (e.g. `[Yes GIF by Foo]`). Twitch requires [url]
+ * to be used exactly as given.
+ */
+data class ChatGif(val id: String, val url: String, val start: Int, val endExclusive: Int)
+
 data class ChatMessage(
     val id: String,
     val channel: String,
@@ -19,6 +26,7 @@ data class ChatMessage(
     val badges: List<Badge>,
     val twitchEmotes: List<TwitchEmoteRange>,
     val timestampMs: Long,
+    val gifs: List<ChatGif> = emptyList(),
 ) {
     companion object {
         private const val ACTION_PREFIX = "\u0001ACTION "
@@ -45,6 +53,7 @@ data class ChatMessage(
                 badges = parseBadges(tags["badges"]),
                 twitchEmotes = parseEmotes(tags["emotes"], text),
                 timestampMs = tags["tmi-sent-ts"]?.toLongOrNull() ?: System.currentTimeMillis(),
+                gifs = parseGifs(tags["gifs"], text),
             )
         }
 
@@ -80,6 +89,28 @@ data class ChatMessage(
             }
             out.sortBy { it.start }
             return out
+        }
+
+        // `<start>-<end>|<gifID>|<gifURL>`, comma-separated. URLs may hold commas, so each entry
+        // runs until the next `,<digits>-<digits>|` or the end.
+        private val GIF_ENTRY = Regex("""(\d+)-(\d+)\|([^|]+)\|(https://\S+?)(?=,\d+-\d+\||$)""")
+
+        /** Parses the `gifs` tag. Positions are code points with an inclusive end, like `emotes`. */
+        internal fun parseGifs(raw: String?, text: String): List<ChatGif> {
+            if (raw.isNullOrEmpty()) return emptyList()
+            val cpToUtf16 = codePointOffsets(text)
+            val cpCount = cpToUtf16.size - 1
+            return GIF_ENTRY.findAll(raw).mapNotNull { m ->
+                val (s, e, id, url) = m.destructured
+                val start = s.toIntOrNull() ?: return@mapNotNull null
+                val end = e.toIntOrNull() ?: return@mapNotNull null
+                if (start < 0 || end < start || end >= cpCount) {
+                    // Still show the GIF; just don't hide any text for it.
+                    ChatGif(id, url, 0, 0)
+                } else {
+                    ChatGif(id, url, cpToUtf16[start], cpToUtf16[end + 1])
+                }
+            }.toList()
         }
 
         /** offsets[i] = UTF-16 index of code point i; last entry = text.length. */

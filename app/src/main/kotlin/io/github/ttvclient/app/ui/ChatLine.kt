@@ -1,5 +1,23 @@
 package io.github.ttvclient.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.ttvclient.app.TtvApp
+import io.github.ttvclient.app.image.ChatImage
+import io.github.ttvclient.chat.ChatLinks
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.text.BasicText
@@ -47,7 +65,7 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
             val bodyStyle = if (message.isAction) SpanStyle(color = nameColor, fontStyle = FontStyle.Italic) else null
             message.segments.forEachIndexed { i, seg ->
                 when (seg) {
-                    is Segment.Text -> if (bodyStyle != null) withStyle(bodyStyle) { append(seg.text) } else append(seg.text)
+                    is Segment.Text -> appendWithLinks(seg.text, bodyStyle)
                     is Segment.EmoteSegment -> {
                         val id = "e$i"
                         appendInlineContent(id, seg.emote.code)
@@ -69,5 +87,91 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
         }
         annotated to inline
     }
-    BasicText(text = text, style = style, inlineContent = inline, modifier = modifier)
+    if (message.gifUrls.isEmpty() && message.previewUrl == null) {
+        BasicText(text = text, style = style, inlineContent = inline, modifier = modifier)
+        return
+    }
+    Column(modifier) {
+        BasicText(text = text, style = style, inlineContent = inline)
+        message.gifUrls.forEach { url ->
+            ChatImage(
+                url = url,
+                maxWidth = GifMaxWidth * scale,
+                height = GifHeight * scale,
+                budget = budget,
+                description = "GIF",
+                modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(4.dp)),
+            )
+        }
+        message.previewUrl?.let { LinkPreviewCard(it, budget, scale) }
+    }
+}
+
+private val LinkColor = Color(0xFFBF94FF)
+private val GifHeight = 96.dp
+private val GifMaxWidth = 220.dp
+
+private fun AnnotatedString.Builder.appendWithLinks(text: String, bodyStyle: SpanStyle?) {
+    var pos = 0
+    for (link in ChatLinks.find(text)) {
+        appendStyled(text.substring(pos, link.start), bodyStyle)
+        withStyle(SpanStyle(color = LinkColor, textDecoration = TextDecoration.Underline)) {
+            append(text.substring(link.start, link.endExclusive))
+        }
+        pos = link.endExclusive
+    }
+    appendStyled(text.substring(pos), bodyStyle)
+}
+
+private fun AnnotatedString.Builder.appendStyled(text: String, style: SpanStyle?) {
+    if (text.isEmpty()) return
+    if (style != null) withStyle(style) { append(text) } else append(text)
+}
+
+/**
+ * Minimal link preview: the image for image/Gyazo links, otherwise host + page title with a
+ * small thumbnail. Nothing is drawn until the link resolves, and links that yield neither a
+ * title nor an image stay text-only.
+ */
+@Composable
+private fun LinkPreviewCard(url: String, budget: AnimationBudget, scale: Float) {
+    val previews = (LocalContext.current.applicationContext as TtvApp).linkPreviews
+    val meta by produceState(previews.cached(url), url) { value = previews.resolve(url) }
+    val m = meta ?: return
+    if (m.title == null && m.imageUrl == null) return
+    val imageOnly = m.title == null
+    Row(
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color(0xFF1C1D22))
+            .padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        m.imageUrl?.let { img ->
+            ChatImage(
+                url = img,
+                maxWidth = (if (imageOnly) GifMaxWidth else 88.dp) * scale,
+                height = (if (imageOnly) GifHeight else 50.dp) * scale,
+                budget = budget,
+                description = m.title ?: m.host,
+                modifier = Modifier.clip(RoundedCornerShape(4.dp)),
+            )
+        }
+        if (!imageOnly) {
+            Column(Modifier.padding(start = if (m.imageUrl != null) 8.dp else 0.dp).widthIn(max = 260.dp * scale)) {
+                BasicText(
+                    m.host,
+                    style = TextStyle(color = Color(0xFF9A9CA6), fontSize = 12.sp * scale),
+                    maxLines = 1,
+                )
+                BasicText(
+                    m.title!!,
+                    style = TextStyle(color = Color(0xFFEFEFF1), fontSize = 14.sp * scale, fontWeight = FontWeight.SemiBold),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }

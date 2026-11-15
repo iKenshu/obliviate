@@ -17,6 +17,7 @@ import io.github.ttvclient.app.auth.PrefsTokenStore
 import io.github.ttvclient.chat.TwitchChatClient
 import io.github.ttvclient.emotes.EmoteRepository
 import okhttp3.Cache
+import io.github.ttvclient.app.image.LinkPreviews
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 import java.util.concurrent.TimeUnit
@@ -34,6 +35,7 @@ class TtvApp : Application(), SingletonImageLoader.Factory {
 
     val chatClient: TwitchChatClient by lazy { TwitchChatClient(http) }
     val emoteRepository: EmoteRepository by lazy { EmoteRepository(http) }
+    val linkPreviews: LinkPreviews by lazy { LinkPreviews(http) }
 
     val twitchId: TwitchIdClient by lazy { TwitchIdClient(http, BuildConfig.TWITCH_CLIENT_ID) }
     val session: TwitchSession by lazy { TwitchSession(twitchId, PrefsTokenStore(this)) }

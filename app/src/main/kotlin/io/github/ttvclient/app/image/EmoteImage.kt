@@ -34,6 +34,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import coil3.request.allowHardware
 import io.github.ttvclient.emotes.Emote
 import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicInteger
@@ -164,6 +165,8 @@ private class FrameSource(private val drawable: Drawable, width: Int, height: In
         drawable.setBounds(l, t, l + w, t + h)
     }
 
+    val isAnimated: Boolean get() = drawable is Animatable
+
     fun start() = (drawable as? Animatable)?.start()
     fun stop() = (drawable as? Animatable)?.stop()
 
@@ -205,6 +208,68 @@ private fun AnimatedEmote(request: ImageRequest, widthPx: Int, heightPx: Int, de
                 val f = frames ?: return@drawBehind
                 // Reading the tick here invalidates only this node's draw, never recomposition.
                 EmoteClock.tick.intValue
+                drawImage(f.render(), dstSize = IntSize(size.width.toInt(), size.height.toInt()))
+            },
+    )
+}
+
+/**
+ * A chat GIF or link image, fit inside [maxWidth] × [height] and left-aligned. Animates on the
+ * shared [EmoteClock] when [budget] has a free slot; otherwise shows the first frame.
+ */
+@Composable
+fun ChatImage(url: String, maxWidth: Dp, height: Dp, budget: AnimationBudget?, description: String, modifier: Modifier = Modifier) {
+    val animate = remember(url, budget) { AnimationSlot(budget, wants = true) }.granted
+    val ctx = LocalPlatformContext.current
+    val density = LocalDensity.current
+    val maxWpx = with(density) { maxWidth.roundToPx() }.coerceAtLeast(1)
+    val hPx = with(density) { height.roundToPx() }.coerceAtLeast(1)
+    var frames by remember(url) { mutableStateOf<FrameSource?>(null) }
+    var fitted by remember(url) { mutableStateOf<IntSize?>(null) }
+    LaunchedEffect(url, maxWpx, hPx) {
+        val request = ImageRequest.Builder(ctx)
+            .data(url)
+            .size(maxWpx, hPx)
+            // FrameSource draws on a software canvas, which can't take hardware bitmaps.
+            .allowHardware(false)
+            .build()
+        val drawable = (ctx.imageLoader.execute(request) as? SuccessResult)?.image?.asDrawable(ctx.resources)
+            ?: return@LaunchedEffect
+        val iw = drawable.intrinsicWidth.takeIf { it > 0 } ?: maxWpx
+        val ih = drawable.intrinsicHeight.takeIf { it > 0 } ?: hPx
+        val scale = minOf(maxWpx / iw.toFloat(), hPx / ih.toFloat())
+        val w = (iw * scale).toInt().coerceAtLeast(1)
+        val h = (ih * scale).toInt().coerceAtLeast(1)
+        fitted = IntSize(w, h)
+        frames = FrameSource(drawable, w, h)
+    }
+    DisposableEffect(frames, animate) {
+        val f = frames
+        val playing = f != null && animate && f.isAnimated
+        if (playing) {
+            f!!.start()
+            EmoteClock.subscribe()
+        }
+        onDispose {
+            if (playing) {
+                f!!.stop()
+                EmoteClock.unsubscribe()
+            }
+        }
+    }
+    val s = fitted
+    val boxModifier = if (s == null) {
+        modifier.size(height * 1.6f, height)
+    } else {
+        with(density) { modifier.size(s.width.toDp(), s.height.toDp()) }
+    }
+    Spacer(
+        boxModifier
+            .semantics { contentDescription = description }
+            .graphicsLayer()
+            .drawBehind {
+                val f = frames ?: return@drawBehind
+                if (animate && f.isAnimated) EmoteClock.tick.intValue
                 drawImage(f.render(), dstSize = IntSize(size.width.toInt(), size.height.toInt()))
             },
     )

@@ -157,6 +157,50 @@ class AdPlaylistFilterTest {
         assertFalse(f.onBackup)
     }
 
+    // Shapes seen on the live API: a fresh `site` token starts with a preroll numbered from 0,
+    // while `embed` uses the channel's live numbering. Both stamp segments on the same 2 s grid.
+    private fun at(sec: Int) = "#EXT-X-PROGRAM-DATE-TIME:2026-11-15T17:49:%02d.406Z".format(sec)
+    private fun datedAd(sec: Int) = listOf(
+        "#EXT-X-DATERANGE:ID=\"stitched-ad-1\",CLASS=\"twitch-stitched-ad\",START-DATE=\"2026-11-15T17:49:28.406Z\"",
+        at(sec), "#EXTINF:2.000,Amazon|2474283100495.0", "https://edge.example/ad-$sec.ts",
+    )
+    private fun datedLive(sec: Int, host: String = "edge") =
+        listOf(at(sec), "#EXTINF:2.000,live", "https://$host.example/live-$sec.ts")
+
+    @Test fun prerollIsReplacedByDateEvenThoughSequenceNumbersDiffer() {
+        val backup = playlist(2091, datedLive(26, "backup"), datedLive(28, "backup"), datedLive(30, "backup"), datedLive(32, "backup"), prefetch = null)
+        val f = AdPlaylistFilter { backup }
+        val out = f.filter(playlist(0, datedAd(30), datedAd(32)))
+        assertEquals(listOf("https://backup.example/live-30.ts", "https://backup.example/live-32.ts"), out.uris())
+        assertEquals(2, f.replacedSegments)
+        assertEquals(0, f.removedSegments)
+        assertTrue(f.onBackup)
+        assertTrue("dates are kept for the player", out.contains(at(30)))
+    }
+
+    @Test fun prerollAheadOfTheBackupWaitsThenFills() {
+        var backup = playlist(2091, datedLive(28, "backup"), datedLive(30, "backup"), prefetch = null)
+        val f = AdPlaylistFilter { backup }
+        val r1 = f.filter(playlist(0, datedAd(30), datedAd(32)))
+        assertEquals(listOf("https://backup.example/live-30.ts"), r1.uris())
+        assertEquals(0, f.removedSegments)
+        backup = playlist(2092, datedLive(30, "backup"), datedLive(32, "backup"), prefetch = null)
+        val r2 = f.filter(playlist(0, datedAd(30), datedAd(32)))
+        assertEquals("https://backup.example/live-32.ts", r2.uris().last())
+        assertEquals(r1.mediaSequence(), r2.mediaSequence())
+        assertEquals(2, f.replacedSegments)
+    }
+
+    @Test fun resetStartsOverForANewSession() {
+        val f = AdPlaylistFilter()
+        f.filter(playlist(40, live("a"), ad("1"), live("c")))
+        f.reset()
+        assertFalse(f.inAdBreak)
+        // A new token's playlist numbers from 0 again; without reset that looks like going back in time.
+        val text = playlist(0, live("x"), live("y"))
+        assertEquals(text, f.filter(text))
+    }
+
     @Test fun failingBackupBehavesLikeNoBackup() {
         val f = AdPlaylistFilter { null }
         val out = f.filter(playlist(100, live("a"), live("b"), ad("1")))

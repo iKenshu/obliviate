@@ -21,6 +21,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory
+import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistTracker
 import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
@@ -85,7 +86,14 @@ class PlayerViewModel(
     val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
         .setMediaSourceFactory(
             HlsMediaSource.Factory(OkHttpDataSource.Factory(videoHttp))
-                .setPlaylistParserFactory(TwitchLowLatencyParserFactory(ads)),
+                .setPlaylistParserFactory(TwitchLowLatencyParserFactory(ads))
+                // When an ad has no backup copy the filter drops it and the playlist stops growing
+                // for the length of the break. ExoPlayer's default gives up after 3.5 target
+                // durations (7 s here) with PlaylistStuckException, and the retry fetches a new
+                // token, which starts with a fresh preroll. Wait out a long break instead.
+                .setPlaylistTrackerFactory { dataSource, errorPolicy, parser ->
+                    DefaultHlsPlaylistTracker(dataSource, errorPolicy, parser, PLAYLIST_STUCK_COEFFICIENT)
+                },
         )
         // Near the live edge there is never much buffered: start and resume as soon as ~0.5–1 s
         // is available instead of ExoPlayer's 2.5 s / 5 s defaults, which would add that much latency.
@@ -281,6 +289,7 @@ class PlayerViewModel(
             update { it.copy(status = "resolving") }
             try {
                 val stream = streams.resolve(channel)
+                ads.reset() // new token: new session numbering, often starting with a preroll
                 player.setMediaItem(
                     MediaItem.Builder()
                         .setUri(stream.masterUrl)
@@ -319,6 +328,9 @@ class PlayerViewModel(
 
     companion object {
         const val TARGET_LIVE_OFFSET_MS = 2_000L
+
+        /** × the 2 s target duration: about 3 minutes, longer than Twitch's usual ad breaks. */
+        const val PLAYLIST_STUCK_COEFFICIENT = 90.0
         /** Audio is time-stretched (pitch kept), so a few percent faster is barely noticeable. */
         const val MAX_CATCH_UP_SPEED = 1.08f
     }

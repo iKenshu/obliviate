@@ -1,5 +1,7 @@
 package io.github.ttvclient.stream
 
+import java.time.Instant
+
 /**
  * Replaces or removes Twitch's server-side stitched ads in media playlists.
  *
@@ -8,9 +10,12 @@ package io.github.ttvclient.stream
  * with `#EXT-X-DATERANGE` tags of class `twitch-stitched-ad`. This is the same detection the
  * TwitchAdSolutions `vaft` script uses.
  *
- * With a [backup] source, each ad segment is swapped for the segment with the same sequence
- * number in the backup playlist, which is the live video the ad covered (see
- * [TwitchBackupPlaylist]). Video and audio keep going, usually at a lower rendition, with an
+ * With a [backup] source, each ad segment is swapped for the backup segment with the same
+ * `#EXT-X-PROGRAM-DATE-TIME`, which is the live video the ad covered (see [TwitchBackupPlaylist]).
+ * Twitch stamps every segment, ads included, on the same 2 s grid in every player type. Sequence
+ * numbers don't line up: the `site` playlist numbers each session from 0, starting with the
+ * preroll, while other player types use the channel's live numbering. Segments without a date
+ * fall back to matching by sequence number. Video and audio keep going, usually at a lower rendition, with an
  * `#EXT-X-DISCONTINUITY` at each switch so the decoder resets for the new resolution. When the
  * backup hasn't published a segment yet and it's at the end of the window, the filter holds it
  * back for a refresh instead of giving up on it.
@@ -23,7 +28,8 @@ package io.github.ttvclient.stream
  * `#EXT-X-DISCONTINUITY`, and writes its own `#EXT-X-DISCONTINUITY-SEQUENCE`. While dropped ads
  * run, the picture holds on the last live frame.
  *
- * One instance per player. Twitch renditions share segment numbers and ad positions, so one
+ * One instance per player; call [reset] when the player loads a new playlist URL (new token,
+ * new session numbering). Twitch renditions share segment numbers and ad positions, so one
  * state serves every rendition. Thread-safe: ExoPlayer parses playlists on its loader threads,
  * which is also where the blocking [backup] fetch runs.
  * Run it before [LowLatencyPlaylist.rewrite], which turns prefetch hints into segments.
@@ -66,6 +72,13 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
     @Volatile var replacedSegments = 0L
         private set
 
+    /** Forget everything: the next playlist starts a new session with its own numbering. */
+    fun reset() = synchronized(lock) {
+        seen.clear(); replacements.clear(); discontinuous.clear()
+        adsBelow = 0; discontinuitiesBelow = 0; windowStart = Long.MIN_VALUE
+        renumbering = false; inAdBreak = false; onBackup = false
+    }
+
     fun filter(text: String): String {
         if (!text.startsWith("#EXTM3U") || EXTINF !in text) return text // master playlist or junk
         synchronized(lock) { return filterLocked(text) }
@@ -89,8 +102,11 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         val backupSegments = if (needBackup) {
             backup?.mediaPlaylist()?.let { b -> runCatching { parse(b).segments }.getOrNull() }
         } else null
-        val backupLive = backupSegments.orEmpty().filterNot { it.isAd }.associateBy { it.seq }
-        val backupLast = backupSegments?.lastOrNull()?.seq
+        val backupLive = backupSegments.orEmpty().filterNot { it.isAd }
+        val backupByTime = backupLive.filter { it.time != null }.associateBy { it.time }
+        val backupBySeq = backupLive.associateBy { it.seq }
+        val backupLastTime = backupSegments?.lastOrNull()?.time
+        val backupLastSeq = backupSegments?.lastOrNull()?.seq
 
         // Record what this refresh shows. Decide each segment once, when first seen, so numbers and
         // discontinuities stay stable after it scrolls out of the window.
@@ -99,8 +115,16 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         for ((i, s) in segments.withIndex()) {
             var kind = seen[s.seq]
             if (kind == null) {
-                val swap = if (s.isAd) backupLive[s.seq] else null
-                val backupBehind = backupLast != null && backupLast < s.seq
+                val swap = when {
+                    !s.isAd -> null
+                    s.time != null -> backupByTime[s.time]
+                    else -> backupBySeq[s.seq]
+                }
+                val backupBehind = if (s.time != null) {
+                    backupLastTime != null && backupLastTime < s.time
+                } else {
+                    backupLastSeq != null && backupLastSeq < s.seq
+                }
                 if (s.isAd && swap == null && backupBehind && i >= segments.size - DEFER_TAIL) {
                     cut = i // the backup should have it on the next refresh
                     break
@@ -167,7 +191,8 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         }
     }
 
-    private class Segment(val seq: Long, val tags: List<String>, val uri: String, val isAd: Boolean)
+    /** [time] is the segment's `#EXT-X-PROGRAM-DATE-TIME` in epoch ms, when it has one. */
+    private class Segment(val seq: Long, val tags: List<String>, val uri: String, val isAd: Boolean, val time: Long?)
 
     private class Parsed(
         val mediaSequence: Long,
@@ -192,14 +217,16 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
                 line.startsWith(PREFETCH) -> prefetch += line
                 line.startsWith("#") -> {
                     if (line.startsWith(EXTINF) || line == DISCONTINUITY ||
-                        line.startsWith("#EXT-X-PROGRAM-DATE-TIME") || line.startsWith("#EXT-X-DATERANGE")
+                        line.startsWith(PROGRAM_DATE_TIME) || line.startsWith("#EXT-X-DATERANGE")
                     ) inSegments = true
                     if (inSegments) pending += line else header += line
                 }
                 else -> {
                     val extinf = pending.lastOrNull { it.startsWith(EXTINF) }
                     val title = extinf?.substringAfter(',', "")?.trim().orEmpty()
-                    segments += Segment(mediaSequence + segments.size, pending, line, isAd = !title.startsWith("live"))
+                    val time = pending.lastOrNull { it.startsWith(PROGRAM_DATE_TIME) }
+                        ?.let { runCatching { Instant.parse(it.removePrefix(PROGRAM_DATE_TIME).trim()).toEpochMilli() }.getOrNull() }
+                    segments += Segment(mediaSequence + segments.size, pending, line, isAd = !title.startsWith("live"), time)
                     pending = ArrayList()
                 }
             }
@@ -213,6 +240,7 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         const val MEDIA_SEQUENCE = "#EXT-X-MEDIA-SEQUENCE:"
         const val DISCONTINUITY_SEQUENCE = "#EXT-X-DISCONTINUITY-SEQUENCE:"
         const val DISCONTINUITY = "#EXT-X-DISCONTINUITY"
+        const val PROGRAM_DATE_TIME = "#EXT-X-PROGRAM-DATE-TIME:"
         val AD_MARKERS = listOf("stitched-ad", "twitch-stitched", "EXT-X-CUE-OUT", "twitch-maf-ad")
 
         /** Ad segments this close to the end of the window may wait one refresh for the backup. */

@@ -14,10 +14,10 @@ fun interface BackupPlaylistSource {
 /**
  * Fetches the channel's media playlist as another player type would see it.
  *
- * Every player type gets the same segments with the same `#EXT-X-MEDIA-SEQUENCE` numbering (we
- * checked against the live API), but Twitch stitches ads per player type, and types like `embed`
- * or `autoplay` often get none. So during an ad in the main playlist, segment N of the backup is
- * the live segment the ad replaced. Same approach as the TwitchAdSolutions `vaft` script.
+ * Every player type gets the same live segments with the same `#EXT-X-PROGRAM-DATE-TIME` stamps
+ * (sequence numbers differ: `site` numbers each session from 0), but Twitch stitches ads per
+ * player type, and types like `embed` or `autoplay` often get none. So during an ad in the main
+ * playlist, the backup segment with the ad's date is the live segment the ad replaced. Same approach as the TwitchAdSolutions `vaft` script.
  *
  * Tries [playerTypes] in order, keeps the first one whose playlist has no ad, and moves on to
  * the next when that one starts serving ads too. Picks a rendition of at most [maxHeight] lines,

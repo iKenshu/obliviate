@@ -1,0 +1,118 @@
+package io.github.ttvclient.stream
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import kotlin.random.Random
+
+/** Signed token that usher requires to hand out a playlist. Valid for a limited time. */
+data class PlaybackToken(val value: String, val signature: String)
+
+/** A resolved live stream: the master playlist URL (what the player loads) and its variants. */
+data class LiveStream(val login: String, val masterUrl: String, val variants: List<Variant>)
+
+class StreamOfflineException(login: String) : IOException("$login is offline")
+
+/**
+ * Resolves a channel login to a playable HLS master playlist, anonymously:
+ * 1. `PlaybackAccessToken` on gql.twitch.tv returns a signed token,
+ * 2. usher.ttvnw.net returns the master playlist for that token (404 when the channel is offline).
+ *
+ * Uses the query text rather than the persisted-query hash, so a hash rotation on Twitch's side
+ * doesn't break playback.
+ */
+class TwitchStreamClient(
+    private val http: OkHttpClient,
+    /** Twitch's public web client ID, which every anonymous third-party player uses. */
+    private val clientId: String = WEB_CLIENT_ID,
+) {
+
+    suspend fun accessToken(login: String): PlaybackToken = withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            put("operationName", "PlaybackAccessToken_Template")
+            put("query", TOKEN_QUERY)
+            putJsonObject("variables") {
+                put("isLive", true)
+                put("login", login)
+                put("isVod", false)
+                put("vodID", "")
+                put("playerType", "site")
+                put("platform", "web")
+            }
+        }.toString()
+        val req = Request.Builder()
+            .url(GQL_URL)
+            .header("Client-ID", clientId)
+            .post(body.toRequestBody(JSON))
+            .build()
+        val text = http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("GQL HTTP ${resp.code}")
+            resp.body?.string() ?: throw IOException("GQL empty body")
+        }
+        val root = json.parseToJsonElement(text).jsonObject
+        val tok = (root["data"] as? JsonObject)?.get("streamPlaybackAccessToken") as? JsonObject
+            ?: throw IOException("GQL returned no token: ${text.take(200)}")
+        PlaybackToken(
+            value = tok["value"]?.jsonPrimitive?.contentOrNull ?: throw IOException("token without value"),
+            signature = tok["signature"]?.jsonPrimitive?.contentOrNull ?: throw IOException("token without signature"),
+        )
+    }
+
+    fun masterPlaylistUrl(login: String, token: PlaybackToken, lowLatency: Boolean = true): String =
+        "$USHER_URL/${login.lowercase()}.m3u8".toHttpUrl().newBuilder()
+            .addQueryParameter("sig", token.signature)
+            .addQueryParameter("token", token.value)
+            .addQueryParameter("allow_source", "true")
+            .addQueryParameter("allow_audio_only", "true")
+            .addQueryParameter("fast_bread", lowLatency.toString())
+            .addQueryParameter("player_backend", "mediaplayer")
+            .addQueryParameter("playlist_include_framerate", "true")
+            // Cheap TV SoCs decode H.264 in hardware everywhere; HEVC/AV1 support is spotty.
+            .addQueryParameter("supported_codecs", "avc1")
+            .addQueryParameter("p", Random.nextInt(0, 1_000_000).toString())
+            .build()
+            .toString()
+
+    /** Token + master playlist. Throws [StreamOfflineException] when the channel isn't live. */
+    suspend fun resolve(login: String, lowLatency: Boolean = true): LiveStream {
+        val url = masterPlaylistUrl(login, accessToken(login), lowLatency)
+        val playlist = withContext(Dispatchers.IO) {
+            http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                when {
+                    resp.code == 404 -> throw StreamOfflineException(login)
+                    !resp.isSuccessful -> throw IOException("usher HTTP ${resp.code}")
+                    else -> resp.body?.string().orEmpty()
+                }
+            }
+        }
+        return LiveStream(login, url, MasterPlaylist.parse(playlist))
+    }
+
+    companion object {
+        const val WEB_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"
+        private const val GQL_URL = "https://gql.twitch.tv/gql"
+        private const val USHER_URL = "https://usher.ttvnw.net/api/channel/hls"
+        private val JSON = "application/json".toMediaType()
+        private val json = Json { ignoreUnknownKeys = true }
+        private const val TOKEN_QUERY =
+            "query PlaybackAccessToken_Template(\$login: String!, \$isLive: Boolean!, \$vodID: ID!, \$isVod: Boolean!, " +
+                "\$playerType: String!, \$platform: String!) { " +
+                "streamPlaybackAccessToken(channelName: \$login, params: {platform: \$platform, playerBackend: \"mediaplayer\", " +
+                "playerType: \$playerType}) @include(if: \$isLive) { value signature __typename } " +
+                "videoPlaybackAccessToken(id: \$vodID, params: {platform: \$platform, playerBackend: \"mediaplayer\", " +
+                "playerType: \$playerType}) @include(if: \$isVod) { value signature __typename } }"
+    }
+}

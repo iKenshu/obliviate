@@ -1,0 +1,248 @@
+package io.github.ttvclient.app.player
+
+import android.content.Context
+import androidx.annotation.OptIn
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory
+import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
+import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
+import androidx.media3.exoplayer.upstream.ParsingLoadable
+import io.github.ttvclient.stream.LowLatencyPlaylist
+import io.github.ttvclient.stream.StreamOfflineException
+import io.github.ttvclient.stream.TwitchStreamClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+
+/** What the HUD shows about playback; updated from player callbacks on the main thread. */
+data class PlayerStats(
+    val status: String = "idle",
+    val video: String = "-",
+    val decoder: String = "-",
+    val droppedFrames: Int = 0,
+    val bufferMs: Long = 0,
+    val liveOffsetMs: Long = 0,
+    /** Stalls after playback started; the cost of sitting close to the live edge. */
+    val rebuffers: Int = 0,
+)
+
+/**
+ * Owns one ExoPlayer for a live channel. Resolves the usher URL, plays it with Media3's HLS
+ * source over the app's OkHttp client, and re-resolves on errors (tokens expire, edges rotate).
+ */
+@OptIn(UnstableApi::class)
+class PlayerViewModel(
+    context: Context,
+    http: OkHttpClient,
+    val channel: String,
+    /** 0 = let the player choose; otherwise cap the rendition height (e.g. 720 on weak TVs). */
+    maxHeight: Int,
+) : ViewModel() {
+
+    private val streams = TwitchStreamClient(http)
+
+    // Same connection pool, but no HTTP cache: video segments would just churn the 10 MB JSON cache.
+    private val videoHttp = http.newBuilder().cache(null).build()
+
+    val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+        .setMediaSourceFactory(
+            HlsMediaSource.Factory(OkHttpDataSource.Factory(videoHttp))
+                .setPlaylistParserFactory(TwitchLowLatencyParserFactory()),
+        )
+        // Near the live edge there is never much buffered: start and resume as soon as ~0.5–1 s
+        // is available instead of ExoPlayer's 2.5 s / 5 s defaults, which would add that much latency.
+        .setLoadControl(
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(15_000, 30_000, 500, 1_000)
+                .build(),
+        )
+        // After a stall ExoPlayer raises the target offset; keep that step small so it settles near 2 s.
+        .setLivePlaybackSpeedControl(
+            DefaultLivePlaybackSpeedControl.Builder()
+                .setFallbackMaxPlaybackSpeed(MAX_CATCH_UP_SPEED)
+                .setTargetLiveOffsetIncrementOnRebufferMs(250)
+                .build(),
+        )
+        .build()
+        .apply {
+            trackSelectionParameters = trackSelectionParameters.buildUpon()
+                // No adaptive bitrate: 2 s from live, segments arrive as fast as they're encoded,
+                // so the bandwidth estimate equals the stream bitrate and ABR walks down to 160p.
+                // Play the best rendition that fits the screen (or maxHeight) instead.
+                .setForceHighestSupportedBitrate(true)
+                .apply { if (maxHeight > 0) setMaxVideoSize(Int.MAX_VALUE, maxHeight) }
+                .build()
+            playWhenReady = true
+        }
+
+    private val _stats = MutableStateFlow(PlayerStats())
+    val stats: StateFlow<PlayerStats> = _stats.asStateFlow()
+
+    private var loadJob: Job? = null
+    private var failures = 0
+    private var lastState = Player.STATE_IDLE
+
+    init {
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) failures = 0
+                val stalled = state == Player.STATE_BUFFERING && lastState == Player.STATE_READY
+                lastState = state
+                update { it.copy(status = stateName(state), rebuffers = it.rebuffers + if (stalled) 1 else 0) }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    // Fell behind the playlist window (slow network, long pause): jump to live edge.
+                    player.seekToDefaultPosition()
+                    player.prepare()
+                    return
+                }
+                update { it.copy(status = "error ${error.errorCodeName}") }
+                // Expired token (403), edge gone (404), network drop: get a fresh URL.
+                load(retryDelayMs = (2_000L shl failures.coerceAtMost(4)))
+                failures++
+            }
+        })
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                update { it.copy(droppedFrames = it.droppedFrames + droppedFrames) }
+            }
+
+            override fun onVideoDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long,
+            ) = update { it.copy(decoder = decoderName) }
+
+            override fun onVideoInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?,
+            ) = update { it.copy(video = format.describe()) }
+        })
+        viewModelScope.launch {
+            while (true) {
+                delay(1_000)
+                update {
+                    it.copy(
+                        bufferMs = player.totalBufferedDuration,
+                        liveOffsetMs = player.currentLiveOffset.takeIf { o -> o != C.TIME_UNSET } ?: 0,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Called when the screen becomes visible. Always fetches a fresh token. */
+    fun start() = load(retryDelayMs = 0)
+
+    /** Called when the screen is hidden: a live stream can't be resumed later anyway. */
+    fun stop() {
+        loadJob?.cancel()
+        player.stop()
+        update { it.copy(status = "stopped") }
+    }
+
+    private fun load(retryDelayMs: Long) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            if (retryDelayMs > 0) {
+                update { it.copy(status = "${it.status}; retry in ${retryDelayMs / 1000}s") }
+                delay(retryDelayMs)
+            }
+            update { it.copy(status = "resolving") }
+            try {
+                val stream = streams.resolve(channel)
+                player.setMediaItem(
+                    MediaItem.Builder()
+                        .setUri(stream.masterUrl)
+                        .setMimeType(MimeTypes.APPLICATION_M3U8)
+                        // Twitch playlists carry no EXT-X-SERVER-CONTROL, so ExoPlayer would sit
+                        // 3 target durations behind live. With prefetch segments exposed (see
+                        // TwitchLowLatencyParserFactory) it can aim for ~2 s and speed up to catch up.
+                        .setLiveConfiguration(
+                            MediaItem.LiveConfiguration.Builder()
+                                .setTargetOffsetMs(TARGET_LIVE_OFFSET_MS)
+                                .setMinOffsetMs(1_000)
+                                .setMinPlaybackSpeed(0.97f)
+                                .setMaxPlaybackSpeed(MAX_CATCH_UP_SPEED)
+                                .build(),
+                        )
+                        .build(),
+                )
+                player.prepare()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: StreamOfflineException) {
+                update { it.copy(status = "offline") }
+                load(retryDelayMs = 30_000)
+            } catch (e: Exception) {
+                update { it.copy(status = "resolve failed: ${e.message}") }
+                load(retryDelayMs = (2_000L shl failures.coerceAtMost(4)).also { failures++ })
+            }
+        }
+    }
+
+    private inline fun update(f: (PlayerStats) -> PlayerStats) { _stats.value = f(_stats.value) }
+
+    override fun onCleared() {
+        player.release()
+    }
+
+    companion object {
+        const val TARGET_LIVE_OFFSET_MS = 2_000L
+        /** Audio is time-stretched (pitch kept), so a few percent faster is barely noticeable. */
+        const val MAX_CATCH_UP_SPEED = 1.08f
+    }
+
+    private fun stateName(state: Int) = when (state) {
+        Player.STATE_IDLE -> "idle"
+        Player.STATE_BUFFERING -> "buffering"
+        Player.STATE_READY -> "playing"
+        Player.STATE_ENDED -> "ended"
+        else -> state.toString()
+    }
+
+    private fun Format.describe(): String {
+        val fps = if (frameRate > 0) "@%.0f".format(java.util.Locale.US, frameRate) else ""
+        return "${width}x$height$fps ${bitrate.takeIf { it > 0 }?.let { "${it / 1000}kbps " } ?: ""}${codecs ?: ""}".trim()
+    }
+}
+
+/** Feeds every media playlist through [LowLatencyPlaylist.rewrite] before ExoPlayer parses it. */
+@OptIn(UnstableApi::class)
+private class TwitchLowLatencyParserFactory : HlsPlaylistParserFactory {
+    private val default = DefaultHlsPlaylistParserFactory()
+
+    override fun createPlaylistParser(): ParsingLoadable.Parser<HlsPlaylist> =
+        wrap(default.createPlaylistParser())
+
+    override fun createPlaylistParser(
+        multivariantPlaylist: HlsMultivariantPlaylist,
+        previousMediaPlaylist: HlsMediaPlaylist?,
+    ): ParsingLoadable.Parser<HlsPlaylist> = wrap(default.createPlaylistParser(multivariantPlaylist, previousMediaPlaylist))
+
+    private fun wrap(parser: ParsingLoadable.Parser<HlsPlaylist>) = ParsingLoadable.Parser { uri, input ->
+        val text = LowLatencyPlaylist.rewrite(input.readBytes().decodeToString())
+        parser.parse(uri, text.byteInputStream())
+    }
+}

@@ -1,0 +1,85 @@
+package io.github.ttvclient.emotes
+
+import io.github.ttvclient.emotes.providers.BttvClient
+import io.github.ttvclient.emotes.providers.FfzClient
+import io.github.ttvclient.emotes.providers.SevenTvClient
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import okhttp3.OkHttpClient
+
+/**
+ * Word → emote lookup. Channel emotes win over global ones; within a scope the priority is
+ * 7TV > BTTV > FFZ (same order Chatterino uses).
+ */
+class EmoteMap(
+    val global: Map<String, Emote> = emptyMap(),
+    val channel: Map<String, Emote> = emptyMap(),
+) {
+    operator fun get(code: String): Emote? = channel[code] ?: global[code]
+
+    val all: List<Emote> get() = channel.values + global.values.filter { it.code !in channel }
+
+    companion object {
+        val EMPTY = EmoteMap()
+
+        /** Builds a priority map: later providers in [byPriorityLowToHigh] overwrite earlier ones. */
+        fun merge(vararg byPriorityLowToHigh: List<Emote>): Map<String, Emote> {
+            val out = HashMap<String, Emote>()
+            for (list in byPriorityLowToHigh) for (e in list) out[e.code] = e
+            return out
+        }
+    }
+}
+
+data class ProviderResult(val provider: EmoteProvider, val scope: EmoteScope, val count: Int, val error: String?)
+
+class EmoteRepository(
+    http: OkHttpClient,
+    private val seventv: SevenTvClient = SevenTvClient(http),
+    private val bttv: BttvClient = BttvClient(http),
+    private val ffz: FfzClient = FfzClient(http),
+) {
+    private val _map = MutableStateFlow(EmoteMap.EMPTY)
+    val map: StateFlow<EmoteMap> = _map.asStateFlow()
+
+    private val _results = MutableStateFlow<List<ProviderResult>>(emptyList())
+    val results: StateFlow<List<ProviderResult>> = _results.asStateFlow()
+
+    /** 7TV emote-set ID of the current channel, for subscribing to live updates later. */
+    var sevenTvChannelSetId: String? = null
+        private set
+
+    suspend fun loadGlobal() = coroutineScope {
+        val s = async { fetch(EmoteProvider.SEVENTV, EmoteScope.GLOBAL) { seventv.global() } }
+        val b = async { fetch(EmoteProvider.BTTV, EmoteScope.GLOBAL) { bttv.global() } }
+        val f = async { fetch(EmoteProvider.FFZ, EmoteScope.GLOBAL) { ffz.global() } }
+        val merged = EmoteMap.merge(f.await(), b.await(), s.await())
+        _map.update { EmoteMap(global = merged, channel = it.channel) }
+    }
+
+    suspend fun loadChannel(twitchUserId: String) = coroutineScope {
+        val s = async {
+            fetch(EmoteProvider.SEVENTV, EmoteScope.CHANNEL) {
+                seventv.channel(twitchUserId).also { sevenTvChannelSetId = it.emoteSetId }.emotes
+            }
+        }
+        val b = async { fetch(EmoteProvider.BTTV, EmoteScope.CHANNEL) { bttv.channel(twitchUserId) } }
+        val f = async { fetch(EmoteProvider.FFZ, EmoteScope.CHANNEL) { ffz.channel(twitchUserId) } }
+        val merged = EmoteMap.merge(f.await(), b.await(), s.await())
+        _map.update { EmoteMap(global = it.global, channel = merged) }
+    }
+
+    /** One provider failing (down, rate-limited, schema change) must not take the others down. */
+    private suspend fun fetch(p: EmoteProvider, scope: EmoteScope, block: suspend () -> List<Emote>): List<Emote> {
+        val result = runCatching { block() }
+        result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+        val emotes = result.getOrElse { emptyList() }
+        val err = result.exceptionOrNull()?.let { "${it.javaClass.simpleName}: ${it.message}" }
+        _results.update { old -> old.filterNot { it.provider == p && it.scope == scope } + ProviderResult(p, scope, emotes.size, err) }
+        return emotes
+    }
+}

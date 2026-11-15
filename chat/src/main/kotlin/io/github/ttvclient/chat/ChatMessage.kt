@@ -1,0 +1,98 @@
+package io.github.ttvclient.chat
+
+/** A native Twitch emote occurrence. [start]/[endExclusive] are UTF-16 indices into [ChatMessage.text]. */
+data class TwitchEmoteRange(val id: String, val start: Int, val endExclusive: Int)
+
+data class Badge(val setId: String, val version: String)
+
+data class ChatMessage(
+    val id: String,
+    val channel: String,
+    val roomId: String?,
+    val userId: String?,
+    val login: String,
+    val displayName: String,
+    /** `#RRGGBB` or null when the user never picked a color. */
+    val color: String?,
+    val text: String,
+    val isAction: Boolean,
+    val badges: List<Badge>,
+    val twitchEmotes: List<TwitchEmoteRange>,
+    val timestampMs: Long,
+) {
+    companion object {
+        private const val ACTION_PREFIX = "\u0001ACTION "
+
+        /** Builds a [ChatMessage] from a PRIVMSG. Returns null for other commands. */
+        fun fromIrc(msg: IrcMessage): ChatMessage? {
+            if (msg.command != "PRIVMSG" || msg.params.size < 2) return null
+            var text = msg.params[1]
+            val isAction = text.startsWith(ACTION_PREFIX)
+            // Twitch emote positions are relative to the text *without* the ACTION wrapper.
+            if (isAction) text = text.removePrefix(ACTION_PREFIX).removeSuffix("\u0001")
+            val tags = msg.tags
+            val login = msg.nick ?: tags["login"].orEmpty()
+            return ChatMessage(
+                id = tags["id"] ?: "${login}-${tags["tmi-sent-ts"]}",
+                channel = msg.params[0].removePrefix("#"),
+                roomId = tags["room-id"],
+                userId = tags["user-id"],
+                login = login,
+                displayName = tags["display-name"]?.takeIf { it.isNotEmpty() } ?: login,
+                color = tags["color"]?.takeIf { it.isNotEmpty() },
+                text = text,
+                isAction = isAction,
+                badges = parseBadges(tags["badges"]),
+                twitchEmotes = parseEmotes(tags["emotes"], text),
+                timestampMs = tags["tmi-sent-ts"]?.toLongOrNull() ?: System.currentTimeMillis(),
+            )
+        }
+
+        internal fun parseBadges(raw: String?): List<Badge> {
+            if (raw.isNullOrEmpty()) return emptyList()
+            return raw.split(',').mapNotNull {
+                val slash = it.indexOf('/')
+                if (slash <= 0) null else Badge(it.substring(0, slash), it.substring(slash + 1))
+            }
+        }
+
+        /**
+         * Parses `emotes=25:0-4,12-16/1902:6-10`. Twitch gives positions in Unicode code points
+         * (inclusive end); we convert to UTF-16 indices so emoji before an emote don't shift it.
+         */
+        internal fun parseEmotes(raw: String?, text: String): List<TwitchEmoteRange> {
+            if (raw.isNullOrEmpty()) return emptyList()
+            val cpToUtf16 = codePointOffsets(text)
+            val cpCount = cpToUtf16.size - 1
+            val out = ArrayList<TwitchEmoteRange>()
+            for (group in raw.split('/')) {
+                val colon = group.indexOf(':')
+                if (colon <= 0) continue
+                val id = group.substring(0, colon)
+                for (range in group.substring(colon + 1).split(',')) {
+                    val dash = range.indexOf('-')
+                    if (dash <= 0) continue
+                    val s = range.substring(0, dash).toIntOrNull() ?: continue
+                    val e = range.substring(dash + 1).toIntOrNull() ?: continue
+                    if (s < 0 || e < s || e >= cpCount) continue
+                    out += TwitchEmoteRange(id, cpToUtf16[s], cpToUtf16[e + 1])
+                }
+            }
+            out.sortBy { it.start }
+            return out
+        }
+
+        /** offsets[i] = UTF-16 index of code point i; last entry = text.length. */
+        private fun codePointOffsets(text: String): IntArray {
+            val n = text.codePointCount(0, text.length)
+            val out = IntArray(n + 1)
+            var idx = 0
+            for (cp in 0 until n) {
+                out[cp] = idx
+                idx = text.offsetByCodePoints(idx, 1)
+            }
+            out[n] = text.length
+            return out
+        }
+    }
+}

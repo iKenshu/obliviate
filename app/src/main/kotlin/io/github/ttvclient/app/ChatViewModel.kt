@@ -1,0 +1,152 @@
+package io.github.ttvclient.app
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.ttvclient.chat.ChatEvent
+import io.github.ttvclient.chat.ChatMessage
+import io.github.ttvclient.chat.TwitchChatClient
+import io.github.ttvclient.emotes.EmoteMap
+import io.github.ttvclient.emotes.EmoteRepository
+import io.github.ttvclient.emotes.MessageTokenizer
+import io.github.ttvclient.emotes.ProviderResult
+import io.github.ttvclient.emotes.Segment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
+
+@Immutable
+data class UiMessage(
+    val id: String,
+    val userId: String?,
+    val name: String,
+    /** ARGB, already adjusted to be readable on a dark background. */
+    val nameColor: Int,
+    val isAction: Boolean,
+    val segments: List<Segment>,
+)
+
+class ChatViewModel(
+    val channel: String,
+    private val chat: TwitchChatClient,
+    private val emotes: EmoteRepository,
+) : ViewModel() {
+
+    private val _messages = MutableStateFlow<List<UiMessage>>(emptyList())
+    /** Oldest first, capped at [MAX_MESSAGES]. */
+    val messages: StateFlow<List<UiMessage>> = _messages.asStateFlow()
+
+    private val _status = MutableStateFlow("connecting")
+    val status: StateFlow<String> = _status.asStateFlow()
+
+    val emoteMap: StateFlow<EmoteMap> = emotes.map
+    val providerResults: StateFlow<List<ProviderResult>> = emotes.results
+
+    private val _messagesPerSecond = MutableStateFlow(0)
+    val messagesPerSecond: StateFlow<Int> = _messagesPerSecond.asStateFlow()
+
+    private val incoming = ConcurrentLinkedQueue<UiMessage>()
+    private val removals = ConcurrentLinkedQueue<(UiMessage) -> Boolean>()
+    private val counter = AtomicInteger()
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) { emotes.loadGlobal() }
+        viewModelScope.launch(Dispatchers.Default) { collectChat() }
+        viewModelScope.launch(Dispatchers.Default) { flushLoop() }
+        viewModelScope.launch {
+            while (true) {
+                delay(1_000)
+                _messagesPerSecond.value = counter.getAndSet(0)
+            }
+        }
+    }
+
+    private suspend fun collectChat() {
+        var loadedRoom: String? = null
+        chat.connect(channel).collect { ev ->
+            when (ev) {
+                ChatEvent.Connecting -> _status.value = "connecting"
+                ChatEvent.Joined -> _status.value = "joined"
+                is ChatEvent.Disconnected -> _status.value = "reconnecting in ${ev.retryInMs / 1000}s (${ev.reason})"
+                is ChatEvent.RoomState -> if (ev.roomId != loadedRoom) {
+                    loadedRoom = ev.roomId
+                    viewModelScope.launch(Dispatchers.IO) { emotes.loadChannel(ev.roomId) }
+                }
+                is ChatEvent.Message -> {
+                    counter.incrementAndGet()
+                    // Tokenize off the main thread, once, at arrival.
+                    incoming += ev.message.toUi(emotes.map.value)
+                }
+                is ChatEvent.ClearChat -> {
+                    val target = ev.userId
+                    removals.add { m: UiMessage -> target == null || m.userId == target }
+                }
+                is ChatEvent.ClearMessage -> removals.add { m: UiMessage -> m.id == ev.messageId }
+                is ChatEvent.Notice -> Unit
+            }
+        }
+    }
+
+    /**
+     * Busy chats send 50+ messages/s. Publishing each one would recompose the list 50 times a
+     * second; batching to ~8 updates/s keeps the UI thread free for animation and video later.
+     */
+    private suspend fun flushLoop() {
+        val buffer = ArrayDeque<UiMessage>(MAX_MESSAGES + 64)
+        while (true) {
+            delay(FLUSH_INTERVAL_MS)
+            var changed = false
+            while (true) {
+                val pred = removals.poll() ?: break
+                changed = buffer.removeAll(pred) || changed
+            }
+            while (true) {
+                buffer.addLast(incoming.poll() ?: break)
+                changed = true
+            }
+            while (buffer.size > MAX_MESSAGES) buffer.removeFirst()
+            if (changed) _messages.value = buffer.toList()
+        }
+    }
+
+    private fun ChatMessage.toUi(map: EmoteMap) = UiMessage(
+        id = id,
+        userId = userId,
+        name = displayName,
+        nameColor = NameColors.readable(color, login),
+        isAction = isAction,
+        segments = MessageTokenizer.tokenize(text, twitchEmotes, map),
+    )
+
+    companion object {
+        const val MAX_MESSAGES = 150
+        const val FLUSH_INTERVAL_MS = 120L
+    }
+}
+
+internal object NameColors {
+    // Twitch's default palette for users who never set a color.
+    private val defaults = intArrayOf(
+        0xFFFF0000.toInt(), 0xFF0000FF.toInt(), 0xFF008000.toInt(), 0xFFB22222.toInt(), 0xFFFF7F50.toInt(),
+        0xFF9ACD32.toInt(), 0xFFFF4500.toInt(), 0xFF2E8B57.toInt(), 0xFFDAA520.toInt(), 0xFFD2691E.toInt(),
+        0xFF5F9EA0.toInt(), 0xFF1E90FF.toInt(), 0xFFFF69B4.toInt(), 0xFF8A2BE2.toInt(), 0xFF00FF7F.toInt(),
+    )
+
+    fun readable(hex: String?, login: String): Int {
+        val base = hex?.removePrefix("#")?.toLongOrNull(16)?.let { (0xFF000000 or it).toInt() }
+            ?: defaults[(login.hashCode() and 0x7fffffff) % defaults.size]
+        val r = (base shr 16) and 0xFF
+        val g = (base shr 8) and 0xFF
+        val b = base and 0xFF
+        val lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+        if (lum >= 0.35) return base
+        // Blend dark colors toward white so they stay legible on the dark chat background.
+        fun lift(c: Int) = (c + (255 - c) * 0.45).toInt()
+        return (0xFF shl 24) or (lift(r) shl 16) or (lift(g) shl 8) or lift(b)
+    }
+}

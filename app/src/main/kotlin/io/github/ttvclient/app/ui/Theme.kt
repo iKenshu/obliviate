@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.Font
 internal val Bg = Color(0xFF111216)
 internal val Panel = Color(0xFF1C1E25)
 internal val PanelRaised = Color(0xFF262932)
+/** Chat column beside the video: near-black so it recedes next to the letterboxed picture. */
+internal val ChatBg = Color(0xFF0C0D10)
 internal val Ink = Color(0xFFF2F2EE)
 internal val Muted = Color(0xFF9A9CA6)
 internal val Signal = Color(0xFFFF5A1F)

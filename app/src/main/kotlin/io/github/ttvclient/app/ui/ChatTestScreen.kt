@@ -115,16 +115,21 @@ private fun Header(
 }
 
 @Composable
-internal fun ChatPanel(messages: List<io.github.ttvclient.app.UiMessage>, budget: AnimationBudget, modifier: Modifier) {
-    Box(modifier.background(Panel)) {
+internal fun ChatPanel(
+    messages: List<io.github.ttvclient.app.UiMessage>,
+    budget: AnimationBudget,
+    modifier: Modifier,
+    textScale: Float = 1f,
+) {
+    Box(modifier.background(ChatBg)) {
         // reverseLayout keeps the newest message pinned to the bottom without scroll calls.
         LazyColumn(
             reverseLayout = true,
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             items(messages.asReversed(), key = { it.id }, contentType = { 0 }) { m ->
-                ChatLine(m, budget, Modifier.padding(vertical = 2.dp))
+                ChatLine(m, budget, Modifier.padding(vertical = 3.dp), textScale)
             }
         }
         if (messages.isEmpty()) {

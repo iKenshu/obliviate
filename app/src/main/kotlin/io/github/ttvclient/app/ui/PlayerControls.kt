@@ -1,0 +1,210 @@
+package io.github.ttvclient.app.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+
+/** An icon button in the control bar. [value] is its current setting, shown in the caption. */
+internal class Control(
+    val icon: ImageVector,
+    val label: String,
+    val value: String? = null,
+    /** Choices for a menu above the button; empty means OK acts directly. */
+    val choices: List<String> = emptyList(),
+    val selected: Int = 0,
+    val on: Boolean = false,
+    val enabled: Boolean = true,
+)
+
+/**
+ * Bottom overlay in the style of streaming players: a low scrim and one slim row. Play/pause and
+ * the live pill (control 1, which jumps back to live) sit on the left with the channel, settings
+ * on the right from [gapAfter]. Icons are bare; the focused one turns into a white disc with a
+ * tooltip above it. [status] is shown only when it is news (loading, paused, error).
+ * [menuIndex] is the focused menu row when the focused button's menu is open.
+ */
+@Composable
+internal fun PlayerControls(
+    channel: String,
+    status: String?,
+    behindLiveSec: Int,
+    controls: List<Control>,
+    gapAfter: Int,
+    focused: Int,
+    menuIndex: Int?,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color(0x80000000), 1f to Color(0xCC000000))),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 56.dp, bottom = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ControlSlot(controls[0], focused == 0, if (focused == 0) menuIndex else null)
+            Spacer(Modifier.width(8.dp))
+            LivePill(behindLiveSec, focused = focused == 1)
+            Spacer(Modifier.width(16.dp))
+            Text(channel, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (status != null) {
+                Spacer(Modifier.width(10.dp))
+                Text(status, color = Muted, fontSize = 13.sp, maxLines = 1)
+            }
+            Spacer(Modifier.weight(1f))
+            controls.drop(gapAfter).forEachIndexed { j, c ->
+                val i = j + gapAfter
+                ControlSlot(c, i == focused, if (i == focused) menuIndex else null, alignEnd = i == controls.lastIndex)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlSlot(c: Control, focused: Boolean, menuIndex: Int?, alignEnd: Boolean = false) {
+    Box {
+        ControlButton(c, focused)
+        when {
+            menuIndex != null -> ChoiceMenu(c, menuIndex, alignEnd)
+            focused -> Tooltip(if (c.value != null) "${c.label} · ${c.value}" else c.label, alignEnd)
+        }
+    }
+}
+
+@Composable
+private fun ControlButton(c: Control, focused: Boolean) {
+    val bg by animateColorAsState(if (focused) Ink else Color.Transparent, tween(120), label = "bg")
+    val fg by animateColorAsState(
+        when { focused -> Bg; !c.enabled -> Color(0x66F2F2EE); else -> Color(0xE6F2F2EE) }, tween(120), label = "fg",
+    )
+    Box(
+        Modifier.padding(horizontal = 3.dp).size(40.dp).background(bg, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(c.icon, contentDescription = c.label, colorFilter = ColorFilter.tint(fg), modifier = Modifier.size(22.dp))
+        // Toggle state shown as a dot, not color alone.
+        if (c.on) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(4.dp).background(Signal, CircleShape))
+    }
+}
+
+/**
+ * Live state and the way back to it, as one control. At the live edge: a red dot and "En vivo".
+ * Behind: the delay, and OK jumps forward. Focus inverts it like the icon buttons.
+ */
+@Composable
+private fun LivePill(behindLiveSec: Int, focused: Boolean) {
+    val live = behindLiveSec <= 0
+    val bg by animateColorAsState(
+        when { focused -> Ink; live -> Color.Transparent; else -> Color(0x26F2F2EE) }, tween(120), label = "pill",
+    )
+    Box {
+        Row(
+            Modifier.height(30.dp).background(bg, RoundedCornerShape(15.dp)).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).background(if (live) Signal else Muted, CircleShape))
+            Spacer(Modifier.width(7.dp))
+            Caps(if (live) "En vivo" else "−${behindLiveSec} s", if (focused) Bg else Ink, 13.sp)
+        }
+        if (focused) Tooltip(if (live) "Estás en vivo" else "Ir al vivo", alignEnd = false)
+    }
+}
+
+/** Small label above the focused button; takes no layout space. */
+@Composable
+private fun Tooltip(text: String, alignEnd: Boolean) {
+    Text(
+        text, color = Ink, fontSize = 12.sp, maxLines = 1,
+        modifier = Modifier
+            .floatAbove(alignEnd)
+            .background(Color(0xE6202024), RoundedCornerShape(4.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/** Places the content above its anchor without taking layout space, so the row never shifts. */
+private fun Modifier.floatAbove(alignEnd: Boolean) = layout { m, constraints ->
+    val p = m.measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = Int.MAX_VALUE, maxHeight = Int.MAX_VALUE))
+    val anchor = 40.dp.roundToPx()
+    layout(0, 0) { p.place(if (alignEnd) anchor - p.width else 0, -p.height - 8.dp.roundToPx()) }
+}
+
+/** Choices for the focused button, opening upward from it. */
+@Composable
+private fun ChoiceMenu(c: Control, focused: Int, alignEnd: Boolean) {
+    Column(
+        Modifier
+            .floatAbove(alignEnd)
+            .widthIn(min = 160.dp)
+            .background(Color(0xF0202024), RoundedCornerShape(6.dp))
+            .padding(vertical = 6.dp),
+    ) {
+        Caps(c.label, Muted, 11.sp, Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+        c.choices.forEachIndexed { i, label ->
+            val on = i == focused
+            Row(
+                Modifier
+                    .padding(horizontal = 4.dp)
+                    .widthIn(min = 152.dp)
+                    .height(32.dp)
+                    .background(if (on) Color(0x33F2F2EE) else Color.Transparent, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                    if (i == c.selected) Image(Icons.Check, null, colorFilter = ColorFilter.tint(Signal), modifier = Modifier.size(14.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(label, color = if (on) Ink else Color(0xCCF2F2EE), fontSize = 14.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Material Symbols paths (Apache 2.0), 24-unit viewport. */
+internal object Icons {
+    private fun icon(name: String, path: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        .addPath(addPathNodes(path), fill = SolidColor(Color.White))
+        .build()
+
+    val Pause = icon("pause", "M6 19h4V5H6v14zm8-14v14h4V5h-4z")
+    val Play = icon("play", "M8 5v14l11-7z")
+    val Live = icon("live", "M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z")
+    val Quality = icon("quality", "M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-8 12H9.5v-2h-2v2H6V9h1.5v2.5h2V9H11v6zm2-6h4c.55 0 1 .45 1 1v4c0 .55-.45 1-1 1h-4V9zm1.5 4.5h2v-3h-2v3z")
+    val Chat = icon("chat", "M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z")
+    val TextSize = icon("text", "M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z")
+    val Stats = icon("stats", "M5 9.2h3V19H5V9.2zM10.6 5h2.8v14h-2.8V5zm5.6 8H19v6h-2.8v-6z")
+    val Check = icon("check", "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z")
+}

@@ -9,6 +9,8 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import kotlin.math.roundToInt
 
 /** What the HUD shows about playback; updated from player callbacks on the main thread. */
 data class PlayerStats(
@@ -97,6 +100,52 @@ class PlayerViewModel(
             playWhenReady = true
         }
 
+    private val prefs = PlayerPrefs(context)
+
+    /** Renditions the current stream offers that this TV can decode, best first. */
+    private val _qualities = MutableStateFlow<List<Quality>>(emptyList())
+    val qualities: StateFlow<List<Quality>> = _qualities.asStateFlow()
+
+    /** The viewer's pick; null = automatic. Remembered across channels. */
+    private val _quality = MutableStateFlow(prefs.quality)
+    val quality: StateFlow<Quality?> = _quality.asStateFlow()
+
+    private val _chatSize = MutableStateFlow(prefs.chatSize)
+    val chatSize: StateFlow<ChatSize> = _chatSize.asStateFlow()
+
+    private val _chatText = MutableStateFlow(prefs.chatText)
+    val chatText: StateFlow<ChatText> = _chatText.asStateFlow()
+
+    /** Last visible width, so OK can bring the chat back at the size the viewer had. */
+    private var lastShownChat = prefs.chatSize.takeIf { it != ChatSize.HIDDEN } ?: ChatSize.NORMAL
+
+    fun setChatSize(v: ChatSize) {
+        if (v != ChatSize.HIDDEN) lastShownChat = v
+        _chatSize.value = v
+        prefs.chatSize = v
+    }
+
+    fun toggleChat() = setChatSize(if (_chatSize.value == ChatSize.HIDDEN) lastShownChat else ChatSize.HIDDEN)
+
+    fun setChatText(v: ChatText) {
+        _chatText.value = v
+        prefs.chatText = v
+    }
+
+    /** True while the viewer has paused; the stream keeps going and we fall behind live. */
+    private val _paused = MutableStateFlow(false)
+    val paused: StateFlow<Boolean> = _paused.asStateFlow()
+
+    fun togglePause() {
+        player.playWhenReady = !player.playWhenReady
+    }
+
+    /** Jump to the live edge and play, e.g. after a pause or a long rebuffer. */
+    fun goLive() {
+        player.seekToDefaultPosition()
+        player.playWhenReady = true
+    }
+
     private val _stats = MutableStateFlow(PlayerStats())
     val stats: StateFlow<PlayerStats> = _stats.asStateFlow()
 
@@ -111,6 +160,24 @@ class PlayerViewModel(
                 val stalled = state == Player.STATE_BUFFERING && lastState == Player.STATE_READY
                 lastState = state
                 update { it.copy(status = stateName(state), rebuffers = it.rebuffers + if (stalled) 1 else 0) }
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                _paused.value = !playWhenReady
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                val group = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO } ?: return
+                val list = (0 until group.length)
+                    .filter { group.isTrackSupported(it) }
+                    .map { group.getTrackFormat(it).quality() }
+                    .distinct()
+                    .sortedWith(compareByDescending<Quality> { it.height }.thenByDescending { it.fps })
+                // Only on a new stream: re-applying on every change would loop through our own override.
+                if (list != _qualities.value) {
+                    _qualities.value = list
+                    applyQuality()
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -150,6 +217,31 @@ class PlayerViewModel(
                 }
             }
         }
+    }
+
+    fun setQuality(q: Quality?) {
+        _quality.value = q
+        prefs.quality = q
+        applyQuality()
+    }
+
+    /**
+     * Pins the chosen rendition, or the closest one below it when this stream lacks it (e.g. no
+     * 1080p60 on a 720p channel). Automatic clears the pin and falls back to the best rendition.
+     */
+    private fun applyQuality() {
+        val params = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        val want = _quality.value
+        val group = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }
+        if (want != null && group != null) {
+            val candidates = (0 until group.length).filter { group.isTrackSupported(it) }
+            val pick = candidates.firstOrNull { group.getTrackFormat(it).quality() == want }
+                ?: candidates
+                    .filter { group.getTrackFormat(it).height <= want.height }
+                    .maxByOrNull { group.getTrackFormat(it).let { f -> f.height * 1000 + f.frameRate } }
+            if (pick != null) params.addOverride(TrackSelectionOverride(group.mediaTrackGroup, pick))
+        }
+        player.trackSelectionParameters = params.build()
     }
 
     /** Called when the screen becomes visible. Always fetches a fresh token. */
@@ -221,6 +313,8 @@ class PlayerViewModel(
         Player.STATE_ENDED -> "ended"
         else -> state.toString()
     }
+
+    private fun Format.quality() = Quality(height, if (frameRate > 0) frameRate.roundToInt() else 30)
 
     private fun Format.describe(): String {
         val fps = if (frameRate > 0) "@%.0f".format(java.util.Locale.US, frameRate) else ""

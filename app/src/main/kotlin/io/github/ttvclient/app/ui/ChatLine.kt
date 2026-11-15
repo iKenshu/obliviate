@@ -25,14 +25,20 @@ import io.github.ttvclient.app.image.AnimationBudget
 import io.github.ttvclient.app.image.EmoteImage
 import io.github.ttvclient.emotes.Segment
 
-private val ChatTextStyle = TextStyle(color = Color(0xFFEFEFF1), fontSize = 16.sp, lineHeight = 30.sp)
-private val EmoteHeight: TextUnit = 26.sp
+// 1.3× line height keeps wrapped lines of one message visibly together; lines holding an emote
+// grow on their own to fit the placeholder, so plain-text lines stay tight.
+private val ChatTextStyle = TextStyle(color = Color(0xFFEFEFF1), fontSize = 16.sp, lineHeight = 21.sp)
+private val EmoteHeight: TextUnit = 24.sp
 
 @Composable
-fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = Modifier) {
-    val emoteHeightDp = with(LocalDensity.current) { EmoteHeight.toDp() }
-    // Built once per message; LazyColumn keys keep this from rerunning on new arrivals.
-    val (text, inline) = remember(message) {
+fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = Modifier, scale: Float = 1f) {
+    val emoteHeight = EmoteHeight * scale
+    val emoteHeightDp = with(LocalDensity.current) { emoteHeight.toDp() }
+    val style = remember(scale) {
+        ChatTextStyle.copy(fontSize = ChatTextStyle.fontSize * scale, lineHeight = ChatTextStyle.lineHeight * scale)
+    }
+    // Built once per message (and text size); LazyColumn keys keep this from rerunning on new arrivals.
+    val (text, inline) = remember(message, scale) {
         val inline = HashMap<String, InlineTextContent>()
         val nameColor = Color(message.nameColor)
         val annotated = buildAnnotatedString {
@@ -47,7 +53,7 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
                         appendInlineContent(id, seg.emote.code)
                         val ratio = maxOf(seg.emote.aspectRatio, seg.overlays.maxOfOrNull { it.aspectRatio } ?: 0f)
                         inline[id] = InlineTextContent(
-                            Placeholder(EmoteHeight * ratio, EmoteHeight, PlaceholderVerticalAlign.TextCenter),
+                            Placeholder(emoteHeight * ratio, emoteHeight, PlaceholderVerticalAlign.TextCenter),
                         ) {
                             EmoteImage(
                                 emote = seg.emote,
@@ -63,5 +69,5 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
         }
         annotated to inline
     }
-    BasicText(text = text, style = ChatTextStyle, inlineContent = inline, modifier = modifier)
+    BasicText(text = text, style = style, inlineContent = inline, modifier = modifier)
 }

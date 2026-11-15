@@ -1,6 +1,7 @@
 package io.github.ttvclient.app.ui
 
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -9,6 +10,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -48,13 +50,16 @@ import androidx.tv.material3.Text
 import io.github.ttvclient.app.ChatViewModel
 import io.github.ttvclient.app.image.AnimationBudget
 import io.github.ttvclient.app.perf.PerfSample
+import io.github.ttvclient.app.player.ChatSize
+import io.github.ttvclient.app.player.ChatText
 import io.github.ttvclient.app.player.PlayerStats
 import io.github.ttvclient.app.player.PlayerViewModel
 import kotlinx.coroutines.delay
 
 /**
- * Fullscreen live video with no overlay. OK or any arrow brings up the lower third (channel and
- * EN VIVO mark) for a few seconds; OK also toggles the chat panel. Menu toggles the debug HUD.
+ * Fullscreen live video. Any key brings up the control bar (pause, back to live, quality, chat
+ * width, chat text, stats); ←/→ moves between buttons, OK acts or opens a button's menu, ↓ or Back
+ * hides the bar, which also hides itself after a few idle seconds unless paused. Menu toggles stats.
  */
 @Composable
 fun PlayerScreen(
@@ -65,16 +70,56 @@ fun PlayerScreen(
 ) {
     val stats by player.stats.collectAsStateWithLifecycle()
     val messages by chat.messages.collectAsStateWithLifecycle()
-    var showChat by rememberSaveable { mutableStateOf(true) }
+    val qualities by player.qualities.collectAsStateWithLifecycle()
+    val quality by player.quality.collectAsStateWithLifecycle()
+    val chatSize by player.chatSize.collectAsStateWithLifecycle()
+    val chatText by player.chatText.collectAsStateWithLifecycle()
+    val paused by player.paused.collectAsStateWithLifecycle()
     var showHud by rememberSaveable { mutableStateOf(false) }
-    // Bumped on each key press; the lower third shows while the latest bump is fresh.
-    var poke by remember { mutableIntStateOf(1) }
-    var showLowerThird by remember { mutableStateOf(true) }
-    LaunchedEffect(poke) {
-        showLowerThird = true
-        delay(LOWER_THIRD_MS)
-        showLowerThird = false
+
+    var showControls by remember { mutableStateOf(true) }
+    var focused by remember { mutableIntStateOf(0) }
+    var menuIndex by remember { mutableStateOf<Int?>(null) }
+    // Bumped on each key press; the bar hides once the latest bump goes stale.
+    var poke by remember { mutableIntStateOf(0) }
+    LaunchedEffect(poke, showControls, menuIndex, paused) {
+        if (showControls && menuIndex == null && !paused) {
+            delay(CONTROLS_IDLE_MS)
+            showControls = false
+        }
     }
+    BackHandler(enabled = showControls) {
+        if (menuIndex != null) menuIndex = null else showControls = false
+    }
+
+    // A couple of seconds of slack over the target offset, so normal jitter still reads as live.
+    val behindLiveSec = ((stats.liveOffsetMs - PlayerViewModel.TARGET_LIVE_OFFSET_MS - 2_000) / 1000).toInt()
+        .let { if (it > 0) (stats.liveOffsetMs / 1000).toInt() else 0 }
+    val qualityIndex = (qualities.indexOf(quality) + 1).coerceAtLeast(0)
+    val controls = listOf(
+        Control(if (paused) Icons.Play else Icons.Pause, if (paused) "Reanudar" else "Pausar"),
+        Control(Icons.Live, "Ir al vivo", enabled = behindLiveSec > 0),
+        Control(Icons.Quality, "Calidad", quality?.label ?: "Auto", listOf("Automática") + qualities.map { it.label }, qualityIndex),
+        Control(Icons.Chat, "Chat", chatSize.label, ChatSize.entries.map { it.label }, chatSize.ordinal),
+        Control(Icons.TextSize, "Texto del chat", chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
+        Control(Icons.Stats, "Estadísticas", on = showHud),
+    )
+    fun choose(control: Int, choice: Int) = when (control) {
+        2 -> player.setQuality(if (choice == 0) null else qualities[choice - 1])
+        3 -> player.setChatSize(ChatSize.entries[choice])
+        4 -> player.setChatText(ChatText.entries[choice])
+        else -> Unit
+    }
+    fun activate(i: Int) {
+        val c = controls[i]
+        when {
+            c.choices.isNotEmpty() -> menuIndex = c.selected
+            i == 0 -> player.togglePause()
+            i == 1 -> player.goLive()
+            i == 5 -> showHud = !showHud
+        }
+    }
+
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
@@ -92,32 +137,62 @@ fun PlayerScreen(
             .focusable()
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyUp) return@onKeyEvent false
-                when (e.key) {
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { showChat = !showChat; poke++; true }
-                    Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight -> { poke++; true }
-                    Key.Menu, Key.Info -> { showHud = !showHud; true }
-                    else -> false
+                if (e.key == Key.Menu || e.key == Key.Info) { showHud = !showHud; return@onKeyEvent true }
+                val isOk = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                val isArrow = e.key == Key.DirectionUp || e.key == Key.DirectionDown ||
+                    e.key == Key.DirectionLeft || e.key == Key.DirectionRight
+                if (!isOk && !isArrow) return@onKeyEvent false
+                poke++
+                if (!showControls) { showControls = true; return@onKeyEvent true }
+                val menu = menuIndex
+                if (menu != null) {
+                    val n = controls[focused].choices.size
+                    when (e.key) {
+                        Key.DirectionUp -> menuIndex = (menu - 1).coerceAtLeast(0)
+                        Key.DirectionDown -> menuIndex = (menu + 1).coerceAtMost(n - 1)
+                        Key.DirectionLeft, Key.DirectionRight -> menuIndex = null
+                        else -> { choose(focused, menu); menuIndex = null }
+                    }
+                    return@onKeyEvent true
                 }
+                when (e.key) {
+                    Key.DirectionLeft -> focused = (focused - 1).coerceAtLeast(0)
+                    Key.DirectionRight -> focused = (focused + 1).coerceAtMost(controls.lastIndex)
+                    Key.DirectionDown -> showControls = false
+                    Key.DirectionUp -> Unit
+                    else -> activate(focused)
+                }
+                true
             },
     ) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
             VideoSurface(player)
             if (showHud) Hud(player.channel, stats, perf, Modifier.align(Alignment.TopStart))
             // Plain fade on a graphics layer: cheap on low-end TVs, no layout work per frame.
-            val alpha by animateFloatAsState(if (showLowerThird) 1f else 0f, tween(200), label = "lowerThird")
+            val alpha by animateFloatAsState(if (showControls) 1f else 0f, tween(200), label = "controls")
             if (alpha > 0f) {
-                LowerThird(player.channel, stats.status, Modifier.align(Alignment.BottomStart).graphicsLayer { this.alpha = alpha })
+                PlayerControls(
+                    channel = player.channel,
+                    status = if (paused) "En pausa" else statusLabel(stats.status),
+                    behindLiveSec = behindLiveSec,
+                    controls = controls,
+                    gapAfter = 2,
+                    focused = focused,
+                    menuIndex = menuIndex,
+                    modifier = Modifier.align(Alignment.BottomStart).graphicsLayer { this.alpha = alpha },
+                )
             }
         }
-        if (showChat) {
+        if (chatSize != ChatSize.HIDDEN) {
             ChatPanel(
                 messages,
                 chatBudget,
-                Modifier
-                    .width(360.dp)
+                textScale = chatText.scale,
+                modifier = Modifier
+                    .width(chatSize.widthDp.dp)
                     .fillMaxHeight()
-                    .background(Panel)
-                    .padding(start = 8.dp, top = 27.dp, end = 40.dp, bottom = 27.dp), // overscan-safe
+                    .background(ChatBg)
+                    .padding(start = 8.dp, top = 27.dp, end = 32.dp, bottom = 27.dp), // overscan-safe
             )
         }
     }
@@ -144,25 +219,11 @@ private fun VideoSurface(vm: PlayerViewModel) {
     )
 }
 
-@Composable
-private fun LowerThird(channel: String, status: String, modifier: Modifier) {
-    Row(
-        modifier.padding(start = 48.dp, bottom = 40.dp).height(IntrinsicSize.Min),
-    ) {
-        Box(Modifier.fillMaxHeight().background(Signal).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-            Caps("En vivo", Ink, 16.sp)
-        }
-        Column(Modifier.background(Panel).padding(horizontal = 20.dp, vertical = 10.dp)) {
-            Caps(channel, Ink, 30.sp)
-            Text(statusLabel(status), color = Muted, fontSize = 14.sp, maxLines = 1)
-        }
-    }
-}
+private const val CONTROLS_IDLE_MS = 5_000L
 
-private const val LOWER_THIRD_MS = 4_000L
-
-private fun statusLabel(status: String): String = when {
-    status.startsWith("playing") -> "Reproduciendo"
+/** Null while playing: the bar only speaks up when something needs explaining. */
+private fun statusLabel(status: String): String? = when {
+    status.startsWith("playing") -> null
     status.startsWith("buffering") -> "Cargando…"
     status.startsWith("error") -> "Error de reproducción · reintentando"
     status.startsWith("ended") -> "La transmisión terminó"

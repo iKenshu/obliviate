@@ -39,7 +39,7 @@ internal val Display: FontFamily = DeviceFontFamilyName("sans-serif-condensed").
 @Composable
 internal fun LiveTag(text: String, modifier: Modifier = Modifier) {
     Caps(
-        text, Ink, 12.sp,
+        text, Ink, 14.sp,
         modifier.background(Signal, RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
     )
 }

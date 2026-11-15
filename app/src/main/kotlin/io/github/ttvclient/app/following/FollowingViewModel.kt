@@ -6,6 +6,7 @@ import io.github.ttvclient.api.Following
 import io.github.ttvclient.api.HelixClient
 import io.github.ttvclient.api.SignedOutException
 import io.github.ttvclient.api.TwitchSession
+import io.github.ttvclient.api.LiveChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -14,6 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 data class FollowingUi(
     val loading: Boolean = true,
@@ -21,6 +24,8 @@ data class FollowingUi(
     val error: String? = null,
     /** Changes on every successful load; busts the thumbnail cache so previews stay current. */
     val loadedAt: Long = 0,
+    /** Most watched streams on Twitch, minus followed ones; shown below the followed live cards. */
+    val popular: List<LiveChannel> = emptyList(),
 )
 
 /**
@@ -69,8 +74,16 @@ class FollowingViewModel(private val helix: HelixClient, private val session: Tw
     private suspend fun load() {
         _ui.update { it.copy(loading = true, error = null) }
         try {
-            val following = helix.following()
-            _ui.value = FollowingUi(loading = false, following = following, loadedAt = System.currentTimeMillis())
+            val (following, top) = coroutineScope {
+                // Popular is extra: if it fails the followed list still shows.
+                val top = async { runCatching { helix.topStreams() }.getOrDefault(emptyList()) }
+                helix.following() to top.await()
+            }
+            val followedLive = following.live.mapTo(HashSet()) { it.userId }
+            _ui.value = FollowingUi(
+                loading = false, following = following, loadedAt = System.currentTimeMillis(),
+                popular = top.filter { it.userId !in followedLive },
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: SignedOutException) {

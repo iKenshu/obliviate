@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
@@ -75,9 +76,10 @@ import java.util.TimeZone
 private val Grayscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
 /**
- * Followed channels. Offline channels sit in a left rail as avatars only (like Twitch's sidebar);
- * live channels fill the main area as preview cards. OK on a live card opens the player, a long
- * press its channel page; OK on an offline avatar opens the channel page (its past broadcasts).
+ * Home. Offline followed channels sit in a left rail as avatars only (like Twitch's sidebar); the
+ * main area has the followed channels that are live, then the most watched streams on Twitch, so
+ * there is always something to watch. OK on a live card opens the player, a long press its channel
+ * page; OK on an offline avatar opens the channel page (its past broadcasts).
  */
 @Composable
 fun FollowingScreen(
@@ -101,16 +103,19 @@ fun FollowingScreen(
     }
 
     val following = ui.following
-    val target = vm.lastFocused ?: following?.live?.firstOrNull()?.login ?: following?.offline?.firstOrNull()?.login
+    val target = vm.lastFocused ?: following?.live?.firstOrNull()?.login ?: ui.popular.firstOrNull()?.login
+        ?: following?.offline?.firstOrNull()?.login
     val railIndex = following?.offline?.indexOfFirst { it.login == target } ?: -1
     val rail = rememberLazyListState(initialFirstVisibleItemIndex = (railIndex - 3).coerceAtLeast(0))
     val cardFocus = remember { FocusRequester() }
-    val refreshFocus = remember { FocusRequester() }
+    val accountFocus = remember { FocusRequester() }
+    var accountOpen by remember { mutableStateOf(false) }
+    val nobodyLive = following != null && following.live.isEmpty()
     // Put focus back on the channel the user opened (or the first one) once everything is laid out.
     LaunchedEffect(following != null) {
         withFrameNanos { }
         if (following == null || runCatching { cardFocus.requestFocus() }.isFailure) {
-            runCatching { refreshFocus.requestFocus() }
+            runCatching { accountFocus.requestFocus() }
         }
     }
 
@@ -141,10 +146,10 @@ fun FollowingScreen(
                 login = login,
                 loading = ui.loading,
                 liveCount = following?.live?.size,
+                nobodyLive = nobodyLive,
                 focusedOffline = railFocused,
-                onRefresh = vm::refresh,
-                onSignOut = vm::signOut,
-                refreshFocus = refreshFocus,
+                onAccount = { accountOpen = true },
+                accountFocus = accountFocus,
             )
             Spacer(Modifier.height(20.dp))
 
@@ -158,14 +163,33 @@ fun FollowingScreen(
                 verticalArrangement = Arrangement.spacedBy(28.dp),
             ) {
                 ui.error?.let { error ->
-                    fullRow("error") { Text("No se pudo cargar la lista: $error", color = Signal, fontSize = 16.sp) }
+                    fullRow("error") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("No se pudo cargar la lista: $error", color = Signal, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
+                            Spacer(Modifier.width(16.dp))
+                            HeaderButton("Reintentar", vm::refresh)
+                        }
+                    }
                 }
                 when {
                     following == null -> if (ui.loading) fullRow("loading") {
                         Text("Cargando canales…", color = Muted, fontSize = 18.sp)
                     }
-                    following.live.isEmpty() -> fullRow("live-empty") { EmptyState() }
+                    following.live.isEmpty() -> fullRow("live-empty") {
+                        Text("Ninguno de los canales que sigues está en vivo ahora.", color = Muted, fontSize = 16.sp)
+                    }
                     else -> items(following.live, key = { "live-${it.userId}" }) { c ->
+                        LiveCard(
+                            c, ui.loadedAt, Modifier.channel(c.login),
+                            onLongClick = { onChannel(ChannelRef(c.userId, c.login, c.displayName)) },
+                        ) { onOpen(c.login) }
+                    }
+                }
+                if (following != null && ui.popular.isNotEmpty()) {
+                    fullRow("popular-title") {
+                        Caps("Populares en Twitch", Ink, 22.sp, Modifier.padding(top = if (following.live.isEmpty()) 8.dp else 20.dp))
+                    }
+                    items(ui.popular, key = { "pop-${it.userId}" }) { c ->
                         LiveCard(
                             c, ui.loadedAt, Modifier.channel(c.login),
                             onLongClick = { onChannel(ChannelRef(c.userId, c.login, c.displayName)) },
@@ -174,6 +198,14 @@ fun FollowingScreen(
                 }
             }
         }
+    }
+
+    if (accountOpen) {
+        AccountDialog(
+            login = login,
+            onDismiss = { accountOpen = false },
+            onSignOut = { accountOpen = false; vm.signOut() },
+        )
     }
 }
 
@@ -191,7 +223,7 @@ private fun OfflineRail(
         Modifier.width(106.dp).fillMaxHeight().background(Panel).padding(top = 27.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Caps("Off · ${channels.size}", Muted, 12.sp)
+        Caps("Sin conexión", Muted, 14.sp)
         Spacer(Modifier.height(12.dp))
         LazyColumn(
             state = state,
@@ -239,10 +271,10 @@ private fun Header(
     login: String,
     loading: Boolean,
     liveCount: Int?,
+    nobodyLive: Boolean,
     focusedOffline: String?,
-    onRefresh: () -> Unit,
-    onSignOut: () -> Unit,
-    refreshFocus: FocusRequester,
+    onAccount: () -> Unit,
+    accountFocus: FocusRequester,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -255,8 +287,9 @@ private fun Header(
             }
             val sub = when {
                 focusedOffline != null -> "$focusedOffline · sin conexión · OK para ver sus videos"
-                loading -> "@$login · actualizando…"
-                else -> "@$login"
+                nobodyLive -> "Nadie de tu lista en directo · mira lo más visto"
+                loading -> "Actualizando…"
+                else -> "Se actualiza solo cada minuto"
             }
             Text(
                 sub,
@@ -266,9 +299,7 @@ private fun Header(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        HeaderButton("Actualizar", onRefresh, Modifier.focusRequester(refreshFocus))
-        Spacer(Modifier.width(10.dp))
-        HeaderButton("Cerrar sesión", onSignOut)
+        HeaderButton("@$login", onAccount, Modifier.focusRequester(accountFocus))
     }
 }
 
@@ -317,7 +348,7 @@ private fun LiveCard(c: LiveChannel, loadedAt: Long, modifier: Modifier, onLongC
                 Modifier.align(Alignment.BottomStart).padding(8.dp)
                     .background(Color(0xCC111216), RoundedCornerShape(2.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
-                color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             )
         }
         // Lower third: name and game always; title and on-air clock when focused.
@@ -329,9 +360,9 @@ private fun LiveCard(c: LiveChannel, loadedAt: Long, modifier: Modifier, onLongC
                     OnAirClock(c.startedAt)
                 }
             }
-            Text(c.gameName, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(c.gameName, color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (focused) {
-                Text(c.title, color = Ink, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(c.title, color = Ink, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -354,11 +385,33 @@ private fun OnAirClock(startedAt: String) {
     )
 }
 
+/** Account menu: who is signed in, and signing out behind a confirmation that defaults to Cancelar. */
 @Composable
-private fun EmptyState() {
-    Column(Modifier.fillMaxWidth().padding(top = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Caps("Directo", Ink.copy(alpha = 0.12f), 96.sp)
-        Text("Ninguno de los canales que sigues está en vivo ahora.", color = Muted, fontSize = 16.sp)
+private fun AccountDialog(login: String, onDismiss: () -> Unit, onSignOut: () -> Unit) {
+    val cancelFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { cancelFocus.requestFocus() }
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.width(420.dp).background(PanelRaised, RoundedCornerShape(6.dp)).padding(28.dp),
+        ) {
+            Caps("Cuenta", Muted, 14.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("Sesión iniciada como @$login", color = Ink, fontSize = 18.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Si cierras sesión tendrás que volver a vincular la TV con el código QR.",
+                color = Muted, fontSize = 15.sp,
+            )
+            Spacer(Modifier.height(24.dp))
+            Row {
+                HeaderButton("Cancelar", onDismiss, Modifier.focusRequester(cancelFocus))
+                Spacer(Modifier.width(12.dp))
+                HeaderButton("Cerrar sesión", onSignOut)
+            }
+        }
     }
 }
 

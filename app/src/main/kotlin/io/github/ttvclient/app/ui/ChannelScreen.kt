@@ -181,7 +181,7 @@ private fun LiveBanner(live: LiveChannel, modifier: Modifier, onClick: () -> Uni
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(live.title, color = Ink, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(live.gameName, color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(live.gameName, color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -189,10 +189,9 @@ private fun LiveBanner(live: LiveChannel, modifier: Modifier, onClick: () -> Uni
 
 @Composable
 private fun VideoCard(v: Video, modifier: Modifier, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
     Card(
         onClick = onClick,
-        modifier = modifier.onFocusChanged { focused = it.isFocused },
+        modifier = modifier,
         shape = CardDefaults.shape(RoundedCornerShape(4.dp)),
         colors = CardDefaults.colors(containerColor = Panel, focusedContainerColor = PanelRaised),
         border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, Ink), shape = RoundedCornerShape(4.dp))),
@@ -210,11 +209,11 @@ private fun VideoCard(v: Video, modifier: Modifier, onClick: () -> Unit) {
             Text(
                 v.title.ifBlank { "Sin título" },
                 color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = if (focused) 3 else 1, overflow = TextOverflow.Ellipsis,
+                minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Text(
                 "${ago(v.createdAt)} · ${views(v.viewCount)}",
-                color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -225,7 +224,7 @@ private fun Badge(text: String, modifier: Modifier) {
     Text(
         text,
         modifier.background(Color(0xCC111216), RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-        color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
     )
 }
 

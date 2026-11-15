@@ -102,6 +102,12 @@ class HelixClient(
         }
     }
 
+    /** The most watched live streams on Twitch right now, most viewers first. Needs no extra scope. */
+    suspend fun topStreams(max: Int = 24): List<LiveChannel> = session.authorized { account ->
+        val url = "$baseUrl/streams".toHttpUrl().newBuilder().addQueryParameter("first", max.coerceIn(1, 100).toString()).build()
+        get(account, url.toString()).objects("data").map { it.toLive() }
+    }
+
     /** Whether the channel is live right now, for the channel page's "watch live" button. */
     suspend fun liveStream(userId: String): LiveChannel? = session.authorized { account ->
         val url = "$baseUrl/streams".toHttpUrl().newBuilder().addQueryParameter("user_id", userId).build()

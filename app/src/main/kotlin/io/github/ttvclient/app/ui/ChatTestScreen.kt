@@ -19,9 +19,11 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,9 +123,15 @@ internal fun ChatPanel(
     modifier: Modifier,
     textScale: Float = 1f,
 ) {
+    val listState = rememberLazyListState()
+    // Keyed lazy lists keep the previous first item in place when items are inserted before it,
+    // which pushed each new message below the visible edge. The chat can't be scrolled by hand
+    // on TV, so pin it to the newest message on every batch; this is applied in the next measure.
+    SideEffect { listState.requestScrollToItem(0) }
     Box(modifier.background(ChatBg)) {
-        // reverseLayout keeps the newest message pinned to the bottom without scroll calls.
+        // reverseLayout: index 0 (newest) sits at the bottom.
         LazyColumn(
+            state = listState,
             reverseLayout = true,
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
             modifier = Modifier.fillMaxSize(),

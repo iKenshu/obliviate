@@ -51,9 +51,6 @@ import io.github.ttvclient.emotes.Emote
 import io.github.ttvclient.emotes.EmoteProvider
 import io.github.ttvclient.emotes.ProviderResult
 
-internal val Bg = Color(0xFF0E0E10)
-internal val Panel = Color(0xFF18181B)
-internal val Muted = Color(0xFFADADB8)
 private val Accent = Color(0xFF9147FF)
 
 private enum class EmoteFilter(val label: String) { ALL("All"), SEVENTV("7TV"), BTTV("BTTV"), FFZ("FFZ"), ZERO_WIDTH("Zero-width") }

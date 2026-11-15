@@ -151,4 +151,26 @@ class ApiTest {
         assertTrue(follows.all { it.queryParameter("user_id") == "42" && it.queryParameter("first") == "100" })
         assertEquals(listOf("3", "4"), requests.single { it.requestUrl!!.encodedPath == "/helix/users" }.requestUrl!!.queryParameterValues("id"))
     }
+
+    @Test fun `search maps live flag, avatar and game and sends the query`() = runBlocking {
+        serve(
+            validate,
+            "GET /helix/search/channels" to listOf(
+                ok(
+                    """{"data":[
+                    {"id":"7","broadcaster_login":"ibai","display_name":"Ibai","is_live":true,"game_name":"Just Chatting","title":"directo","thumbnail_url":"https://img/ibai.png"},
+                    {"id":"8","broadcaster_login":"ibaito","display_name":"","is_live":false,"game_name":"","title":"","thumbnail_url":""}
+                    ],"pagination":{}}""",
+                ),
+            ),
+        )
+        val hits = helix(TwitchSession(idClient(), InMemoryTokenStore(oldAccount))).searchChannels("iba")
+
+        assertEquals(listOf("ibai", "ibaito"), hits.map { it.login })
+        assertTrue(hits[0].isLive)
+        assertEquals("https://img/ibai.png", hits[0].profileImageUrl)
+        assertEquals("Just Chatting", hits[0].gameName)
+        assertEquals(null, hits[1].profileImageUrl)
+        assertEquals("iba", requests.single { it.requestUrl!!.encodedPath == "/helix/search/channels" }.requestUrl!!.queryParameter("query"))
+    }
 }

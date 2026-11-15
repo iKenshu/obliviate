@@ -28,6 +28,18 @@ data class FollowedChannel(
     val profileImageUrl: String? = null,
 )
 
+/** A channel found by name search, live or not. */
+data class ChannelHit(
+    val userId: String,
+    val login: String,
+    val displayName: String,
+    val profileImageUrl: String?,
+    val isLive: Boolean,
+    /** Current game while live, otherwise the last one streamed. */
+    val gameName: String,
+    val title: String,
+)
+
 /** A past broadcast, highlight or upload. */
 data class Video(
     val id: String,
@@ -106,6 +118,25 @@ class HelixClient(
     suspend fun topStreams(max: Int = 24): List<LiveChannel> = session.authorized { account ->
         val url = "$baseUrl/streams".toHttpUrl().newBuilder().addQueryParameter("first", max.coerceIn(1, 100).toString()).build()
         get(account, url.toString()).objects("data").map { it.toLive() }
+    }
+
+    /** Channels whose name matches [query] (live ones first, as Twitch ranks them). Needs no extra scope. */
+    suspend fun searchChannels(query: String, max: Int = 24): List<ChannelHit> = session.authorized { account ->
+        val url = "$baseUrl/search/channels".toHttpUrl().newBuilder()
+            .addQueryParameter("query", query)
+            .addQueryParameter("first", max.coerceIn(1, 100).toString())
+            .build()
+        get(account, url.toString()).objects("data").map { c ->
+            ChannelHit(
+                userId = c.req("id"),
+                login = c.req("broadcaster_login"),
+                displayName = c.str("display_name") ?: c.req("broadcaster_login"),
+                profileImageUrl = c.str("thumbnail_url")?.takeIf { it.isNotEmpty() },
+                isLive = (c["is_live"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true",
+                gameName = c.str("game_name").orEmpty(),
+                title = c.str("title").orEmpty(),
+            )
+        }
     }
 
     /** Whether the channel is live right now, for the channel page's "watch live" button. */

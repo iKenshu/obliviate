@@ -38,6 +38,8 @@ import io.github.ttvclient.app.ui.ChatTestScreen
 import io.github.ttvclient.app.ui.FollowingScreen
 import io.github.ttvclient.app.ui.LoginScreen
 import io.github.ttvclient.app.ui.PlayerScreen
+import io.github.ttvclient.app.ui.SearchScreen
+import io.github.ttvclient.app.search.SearchViewModel
 
 private sealed interface Dest {
     /** Where Back goes; null = Back leaves the app. */
@@ -45,6 +47,7 @@ private sealed interface Dest {
 
     data object Login : Dest
     data object Following : Dest
+    data object Search : Dest { override val back: Dest get() = Following }
     data class Player(val channel: String, val chatOnly: Boolean = false, override val back: Dest? = null) : Dest
     data class Channel(val ref: ChannelRef, override val back: Dest = Following) : Dest
     data class Vod(val video: Video, val channel: Channel) : Dest {
@@ -106,6 +109,16 @@ class MainActivity : ComponentActivity() {
                             account?.login.orEmpty(),
                             onOpen = { dest = Dest.Player(it, back = Dest.Following) },
                             onChannel = { dest = Dest.Channel(it) },
+                            onSearch = { dest = Dest.Search },
+                        )
+                    }
+                    Dest.Search -> {
+                        // Activity scope: the query, results and focused row survive a trip to the player.
+                        val vm = viewModel { SearchViewModel(app.helix) }
+                        SearchScreen(
+                            vm,
+                            onWatch = { dest = Dest.Player(it.login, back = Dest.Search) },
+                            onChannel = { dest = Dest.Channel(ChannelRef(it.userId, it.login, it.displayName, it.profileImageUrl), back = Dest.Search) },
                         )
                     }
                     is Dest.Channel -> {

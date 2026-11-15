@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -87,6 +88,7 @@ fun FollowingScreen(
     login: String,
     onOpen: (String) -> Unit,
     onChannel: (ChannelRef) -> Unit,
+    onSearch: () -> Unit,
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     LifecycleStartEffect(vm) {
@@ -149,6 +151,7 @@ fun FollowingScreen(
                 nobodyLive = nobodyLive,
                 focusedOffline = railFocused,
                 onAccount = { accountOpen = true },
+                onSearch = onSearch,
                 accountFocus = accountFocus,
             )
             Spacer(Modifier.height(20.dp))
@@ -160,7 +163,7 @@ fun FollowingScreen(
                 // Room for the focused card to grow without clipping; bottom keeps clear of overscan.
                 contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp, start = 4.dp, end = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalArrangement = Arrangement.spacedBy(28.dp),
+                verticalArrangement = Arrangement.spacedBy(32.dp),
             ) {
                 ui.error?.let { error ->
                     fullRow("error") {
@@ -180,18 +183,18 @@ fun FollowingScreen(
                     }
                     else -> items(following.live, key = { "live-${it.userId}" }) { c ->
                         LiveCard(
-                            c, ui.loadedAt, Modifier.channel(c.login),
+                            c, ui.loadedAt, Modifier.channel(c.login), showTag = true,
                             onLongClick = { onChannel(ChannelRef(c.userId, c.login, c.displayName)) },
                         ) { onOpen(c.login) }
                     }
                 }
                 if (following != null && ui.popular.isNotEmpty()) {
                     fullRow("popular-title") {
-                        Caps("Populares en Twitch", Ink, 22.sp, Modifier.padding(top = if (following.live.isEmpty()) 8.dp else 20.dp))
+                        Caps("Populares en Twitch", Muted, 18.sp, Modifier.padding(top = if (following.live.isEmpty()) 8.dp else 20.dp))
                     }
                     items(ui.popular, key = { "pop-${it.userId}" }) { c ->
                         LiveCard(
-                            c, ui.loadedAt, Modifier.channel(c.login),
+                            c, ui.loadedAt, Modifier.channel(c.login), showTag = false,
                             onLongClick = { onChannel(ChannelRef(c.userId, c.login, c.displayName)) },
                         ) { onOpen(c.login) }
                     }
@@ -274,6 +277,7 @@ private fun Header(
     nobodyLive: Boolean,
     focusedOffline: String?,
     onAccount: () -> Unit,
+    onSearch: () -> Unit,
     accountFocus: FocusRequester,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -299,12 +303,14 @@ private fun Header(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        HeaderButton("Buscar", onSearch)
+        Spacer(Modifier.width(12.dp))
         HeaderButton("@$login", onAccount, Modifier.focusRequester(accountFocus))
     }
 }
 
 @Composable
-private fun HeaderButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HeaderButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Button(
         onClick = onClick,
         modifier = modifier,
@@ -323,16 +329,20 @@ private fun HeaderButton(label: String, onClick: () -> Unit, modifier: Modifier 
 }
 
 @Composable
-private fun LiveCard(c: LiveChannel, loadedAt: Long, modifier: Modifier, onLongClick: () -> Unit, onClick: () -> Unit) {
+private fun LiveCard(
+    c: LiveChannel, loadedAt: Long, modifier: Modifier, showTag: Boolean,
+    onLongClick: () -> Unit, onClick: () -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(8.dp)
     Card(
         onClick = onClick,
         onLongClick = onLongClick,
         modifier = modifier.onFocusChanged { focused = it.isFocused },
-        shape = CardDefaults.shape(RoundedCornerShape(4.dp)),
+        shape = CardDefaults.shape(shape),
         colors = CardDefaults.colors(containerColor = Panel, focusedContainerColor = PanelRaised),
-        border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, Ink), shape = RoundedCornerShape(4.dp))),
-        scale = CardDefaults.scale(focusedScale = 1.06f),
+        border = CardDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Ink), shape = shape)),
+        scale = CardDefaults.scale(focusedScale = 1.04f),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
             AsyncImage(
@@ -342,28 +352,41 @@ private fun LiveCard(c: LiveChannel, loadedAt: Long, modifier: Modifier, onLongC
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
-            LiveTag("En vivo", Modifier.align(Alignment.TopStart).padding(8.dp))
-            Text(
-                viewers(c.viewerCount),
-                Modifier.align(Alignment.BottomStart).padding(8.dp)
-                    .background(Color(0xCC111216), RoundedCornerShape(2.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            // Soft scrim so the viewer count reads on any thumbnail without a boxed pill.
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp).background(
+                    Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC111216))),
+                ),
             )
+            if (showTag) LiveTag("En vivo", Modifier.align(Alignment.TopStart).padding(10.dp))
+            Row(
+                Modifier.align(Alignment.BottomStart).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).background(Signal, CircleShape))
+                Spacer(Modifier.width(6.dp))
+                Text(viewers(c.viewerCount), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
-        // Lower third: name and game always; title and on-air clock when focused.
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        // Lower third: fixed height so focusing never reflows the grid.
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Caps(c.displayName, Ink, 18.sp, Modifier.weight(1f, fill = false))
+                Text(
+                    c.displayName, Modifier.weight(1f, fill = false),
+                    color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
                 if (focused) {
                     Spacer(Modifier.width(10.dp))
                     OnAirClock(c.startedAt)
                 }
             }
-            Text(c.gameName, color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (focused) {
-                Text(c.title, color = Ink, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+            Text(c.gameName, color = Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                c.title, Modifier.padding(top = 4.dp),
+                color = if (focused) Ink else Muted.copy(alpha = 0.6f),
+                fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -422,7 +445,7 @@ private fun parseUtc(iso: String): Long? = runCatching {
 }.getOrNull()
 
 private fun viewers(n: Int): String = when {
-    n >= 1_000 -> String.format(Locale("es"), "%.1f mil espectadores", n / 1000f)
-    n == 1 -> "1 espectador"
-    else -> "$n espectadores"
+    n >= 10_000 -> "${n / 1000} mil"
+    n >= 1_000 -> String.format(Locale("es"), "%.1f mil", n / 1000f)
+    else -> n.toString()
 }

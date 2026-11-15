@@ -130,9 +130,11 @@ class VodPlayerViewModel(
         }
     }
 
-    fun seekBy(deltaMs: Long) {
+    fun seekBy(deltaMs: Long) = seekTo(player.currentPosition + deltaMs)
+
+    fun seekTo(positionMs: Long) {
         val max = _durationMs.value.takeIf { it > 0 } ?: Long.MAX_VALUE
-        val to = (player.currentPosition + deltaMs).coerceIn(0, max)
+        val to = positionMs.coerceIn(0, max)
         player.seekTo(to)
         _positionMs.value = to
     }
@@ -169,5 +171,16 @@ class VodPlayerViewModel(
         const val SEEK_BACK_MS = 10_000L
         const val SEEK_FORWARD_MS = 30_000L
         private const val POSITION_TICK_MS = 250L
+
+        /**
+         * One scrub step on the timeline. Taps move 10 s; holding a key speeds up (the remote
+         * repeats ~20 times a second), so a multi-hour VOD can be crossed in a few seconds.
+         */
+        fun scrubStepMs(repeatCount: Int, durationMs: Long): Long = when {
+            repeatCount < 6 -> 10_000L
+            repeatCount < 16 -> 30_000L
+            repeatCount < 30 -> 60_000L
+            else -> maxOf(120_000L, durationMs / 100)
+        }
     }
 }

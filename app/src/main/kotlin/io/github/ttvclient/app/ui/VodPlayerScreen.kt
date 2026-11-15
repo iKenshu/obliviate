@@ -1,11 +1,13 @@
 package io.github.ttvclient.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,8 +15,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +39,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -46,11 +54,14 @@ import io.github.ttvclient.app.player.ChatText
 import io.github.ttvclient.app.player.VodPlayerViewModel
 import io.github.ttvclient.app.player.VodStatus
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 /**
  * A past broadcast with its chat replayed beside it, in step with the picture. Same bar as live,
- * with a progress line and −10 s / +30 s buttons in place of the live pill. While the bar is hidden
- * ←/→ seek directly; the remote's rewind, fast-forward and play/pause keys work at any time.
+ * with a timeline and −10 s / +30 s buttons in place of the live pill. ↑ from the buttons focuses
+ * the timeline, where ←/→ scrub (faster the longer they're held) and the jump happens on OK or a
+ * moment after the last press. With the bar hidden, ←/→ go straight to scrubbing. The remote's
+ * rewind, fast-forward and play/pause keys work at any time.
  */
 @Composable
 fun VodPlayerScreen(
@@ -73,14 +84,28 @@ fun VodPlayerScreen(
     var focused by remember { mutableIntStateOf(1) }
     var menuIndex by remember { mutableStateOf<Int?>(null) }
     var poke by remember { mutableIntStateOf(0) }
+    var onTimeline by remember { mutableStateOf(false) }
+    /** Where the timeline is pointing while scrubbing; null when it follows the playhead. */
+    var scrubMs by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(poke, showControls, menuIndex, paused) {
         if (showControls && menuIndex == null && !paused) {
             delay(CONTROLS_IDLE_MS)
             showControls = false
+            onTimeline = false
         }
     }
+    LaunchedEffect(scrubMs) {
+        val target = scrubMs ?: return@LaunchedEffect
+        delay(SCRUB_COMMIT_MS)
+        player.seekTo(target)
+        scrubMs = null
+    }
     BackHandler(enabled = showControls) {
-        if (menuIndex != null) menuIndex = null else showControls = false
+        when {
+            menuIndex != null -> menuIndex = null
+            scrubMs != null -> scrubMs = null
+            else -> { showControls = false; onTimeline = false }
+        }
     }
 
     val qualityIndex = (qualities.indexOf(quality) + 1).coerceAtLeast(0)
@@ -123,6 +148,24 @@ fun VodPlayerScreen(
             .focusRequester(focus)
             .focusable()
             .onKeyEvent { e ->
+                // Scrubbing reacts on key down so holding ←/→ repeats and speeds up.
+                val horizontal = e.key == Key.DirectionLeft || e.key == Key.DirectionRight
+                if (horizontal && menuIndex == null && (!showControls || onTimeline)) {
+                    if (e.type == KeyEventType.KeyDown) {
+                        val step = VodPlayerViewModel.scrubStepMs(e.nativeKeyEvent.repeatCount, durationMs)
+                        val from = scrubMs ?: positionMs
+                        val max = durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+                        scrubMs = (from + if (e.key == Key.DirectionLeft) -step else step).coerceIn(0, max)
+                        showControls = true
+                        onTimeline = true
+                        poke++
+                    }
+                    return@onKeyEvent true
+                }
+                val isOk = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                val isArrow = e.key == Key.DirectionUp || e.key == Key.DirectionDown || horizontal
+                // Swallow the key down too, or Compose looks for focus off-screen and loses it.
+                if (e.type == KeyEventType.KeyDown) return@onKeyEvent isOk || isArrow
                 if (e.type != KeyEventType.KeyUp) return@onKeyEvent false
                 // Media keys act straight away, bar or not.
                 when (e.key) {
@@ -130,19 +173,22 @@ fun VodPlayerScreen(
                     Key.MediaRewind -> { player.seekBy(-VodPlayerViewModel.SEEK_BACK_MS); showControls = true; poke++; return@onKeyEvent true }
                     Key.MediaFastForward -> { player.seekBy(VodPlayerViewModel.SEEK_FORWARD_MS); showControls = true; poke++; return@onKeyEvent true }
                 }
-                val isOk = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
-                val isArrow = e.key == Key.DirectionUp || e.key == Key.DirectionDown ||
-                    e.key == Key.DirectionLeft || e.key == Key.DirectionRight
                 if (!isOk && !isArrow) return@onKeyEvent false
                 poke++
                 if (!showControls) {
-                    // Hidden bar: ←/→ seek and show where we landed; anything else just shows the bar.
-                    when (e.key) {
-                        Key.DirectionLeft -> player.seekBy(-VodPlayerViewModel.SEEK_BACK_MS)
-                        Key.DirectionRight -> player.seekBy(VodPlayerViewModel.SEEK_BACK_MS)
-                        else -> Unit
-                    }
+                    // Hidden bar (←/→ were handled above): any other key just shows the bar.
                     showControls = true
+                    return@onKeyEvent true
+                }
+                if (onTimeline) {
+                    when (e.key) {
+                        Key.DirectionDown -> { scrubMs?.let(player::seekTo); scrubMs = null; onTimeline = false }
+                        Key.DirectionUp -> Unit
+                        else -> {
+                            val target = scrubMs
+                            if (target != null) { player.seekTo(target); scrubMs = null } else player.togglePause()
+                        }
+                    }
                     return@onKeyEvent true
                 }
                 val menu = menuIndex
@@ -160,7 +206,7 @@ fun VodPlayerScreen(
                     Key.DirectionLeft -> focused = (focused - 1).coerceAtLeast(0)
                     Key.DirectionRight -> focused = (focused + 1).coerceAtMost(controls.lastIndex)
                     Key.DirectionDown -> showControls = false
-                    Key.DirectionUp -> Unit
+                    Key.DirectionUp -> onTimeline = true
                     else -> activate(focused)
                 }
                 true
@@ -187,10 +233,10 @@ fun VodPlayerScreen(
                     behindLiveSec = null,
                     controls = controls,
                     gapAfter = 3,
-                    focused = focused,
+                    focused = if (onTimeline) -1 else focused,
                     menuIndex = menuIndex,
                     modifier = Modifier.align(Alignment.BottomStart).graphicsLayer { this.alpha = alpha },
-                    above = { Progress(positionMs, durationMs) },
+                    above = { Timeline(positionMs, durationMs, scrubMs, focused = onTimeline) },
                 )
             }
         }
@@ -209,22 +255,73 @@ fun VodPlayerScreen(
     }
 }
 
-/** Elapsed · thin bar · total. The bar is two boxes: no canvas, nothing to lay out per frame. */
+/**
+ * Elapsed · bar with playhead · total. Focused, the bar thickens and a bubble above the playhead
+ * shows the time it points at; while scrubbing the playhead moves ahead of the picture and the
+ * bubble adds how far the jump is.
+ */
 @Composable
-private fun Progress(positionMs: Long, durationMs: Long) {
-    val fraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+private fun Timeline(positionMs: Long, durationMs: Long, scrubMs: Long?, focused: Boolean) {
+    fun fractionOf(ms: Long) = if (durationMs > 0) (ms.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val pointMs = scrubMs ?: positionMs
+    val barHeight by animateDpAsState(if (focused) 8.dp else 4.dp, tween(120), label = "bar")
+    val headSize by animateDpAsState(if (focused) 18.dp else 10.dp, tween(120), label = "head")
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(duration((positionMs / 1000).toInt()), color = Ink, fontSize = 13.sp, fontFamily = Display)
-        Spacer(Modifier.width(12.dp))
-        Box(Modifier.weight(1f).height(4.dp).background(Color(0x40F2F2EE), RoundedCornerShape(2.dp))) {
-            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Ink, RoundedCornerShape(2.dp)))
+        Text(duration((positionMs / 1000).toInt()), color = Ink, fontSize = 16.sp, fontFamily = Display)
+        Spacer(Modifier.width(14.dp))
+        BoxWithConstraints(Modifier.weight(1f).height(18.dp), contentAlignment = Alignment.CenterStart) {
+            val width = maxWidth
+            Box(Modifier.fillMaxWidth().height(barHeight).background(Color(0x40F2F2EE), RoundedCornerShape(4.dp))) {
+                // Played part, then the stretch a pending jump would skip (ahead or back).
+                Box(Modifier.fillMaxWidth(fractionOf(positionMs)).fillMaxHeight().background(Ink, RoundedCornerShape(4.dp)))
+                if (scrubMs != null) {
+                    val a = fractionOf(minOf(positionMs, scrubMs))
+                    val b = fractionOf(maxOf(positionMs, scrubMs))
+                    Box(
+                        Modifier.offset(x = width * a).width(width * (b - a)).fillMaxHeight()
+                            .background(Signal.copy(alpha = 0.6f)),
+                    )
+                }
+            }
+            val headX = width * fractionOf(pointMs)
+            Box(
+                Modifier.offset(x = headX - headSize / 2).size(headSize)
+                    .background(if (scrubMs != null) Signal else Ink, CircleShape),
+            )
+            if (focused) {
+                val label = buildString {
+                    append(duration((pointMs / 1000).toInt()))
+                    if (scrubMs != null) {
+                        val d = ((scrubMs - positionMs) / 1000).toInt()
+                        append("  ").append(if (d < 0) "−" else "+").append(duration(abs(d)))
+                    }
+                }
+                TimeBubble(label, centerX = headX, trackWidth = width)
+            }
         }
-        Spacer(Modifier.width(12.dp))
-        Text(duration((durationMs / 1000).toInt()), color = Muted, fontSize = 13.sp, fontFamily = Display)
+        Spacer(Modifier.width(14.dp))
+        Text(duration((durationMs / 1000).toInt()), color = Muted, fontSize = 16.sp, fontFamily = Display)
     }
 }
 
+/** Time label centred over the playhead, kept inside the track, taking no layout space. */
+@Composable
+private fun TimeBubble(text: String, centerX: Dp, trackWidth: Dp) {
+    Text(
+        text, color = Bg, fontSize = 16.sp, fontFamily = Display, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        modifier = Modifier
+            .layout { m, constraints ->
+                val p = m.measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = Int.MAX_VALUE, maxHeight = Int.MAX_VALUE))
+                val x = (centerX.roundToPx() - p.width / 2).coerceIn(0, (trackWidth.roundToPx() - p.width).coerceAtLeast(0))
+                layout(0, 0) { p.place(x, -p.height - 14.dp.roundToPx()) }
+            }
+            .background(Ink, RoundedCornerShape(4.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
 private const val CONTROLS_IDLE_MS = 5_000L
+private const val SCRUB_COMMIT_MS = 900L
 
 private fun vodStatusLabel(s: VodStatus): String? = when (s) {
     VodStatus.Playing -> null

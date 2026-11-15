@@ -1,0 +1,45 @@
+# CLAUDE.md
+
+Cliente de Twitch de terceros para Android TV. Ver [README.md](README.md) (estado, módulos, medidas) y [PRODUCT.md](PRODUCT.md) (usuarios, principios, restricciones).
+
+## Reglas del proyecto
+
+- **Idioma de la UI: español.** Textos de usuario en español; código y commits en inglés.
+- **TV, 10 pies, solo D-pad.** Todo elemento enfocable necesita estado de foco visible; texto legible desde el sofá; márgenes seguros por overscan. El foco no debe cambiar el tamaño del layout (reservar el espacio).
+- **Ligereza ante todo.** Nada que cueste rendimiento en el reproductor o el chat. Mide en build **release**; el debug de Compose es mucho más lento.
+- **Tema «Transmisión»** (`app/.../ui/Theme.kt`): grafito (`Bg`, `Panel`, `PanelRaised`), texto `Ink`/`Muted`. El naranja `Signal` es solo para EN VIVO y avisos; no lo uses como decoración.
+- **Módulos:** `chat`, `emotes`, `stream` y `api` son Kotlin/JVM puro, sin Android. Mantén ahí la lógica testeable; `app` solo UI, ViewModels y Android.
+- El nombre de la app registrada no puede contener "Twitch" ni usar su logo.
+
+## Comandos
+
+```bash
+./gradlew :chat:test :emotes:test :stream:test :api:test   # pruebas JVM
+./gradlew :app:installDebug                               # instalar en el TV por adb
+scripts/perf.sh install | run <canal> | hud 300 | trace 20
+```
+
+## Probar en el TV por adb
+
+- Ruta de adb: `/opt/homebrew/share/android-commandlinetools/platform-tools/adb`. El TV está en `192.168.1.5:5555` (`adb connect` si no aparece en `adb devices`).
+- Lanzar la app con `adb shell monkey -p io.github.ttvclient -c android.intent.category.LEANBACK_LAUNCHER 1`; `am start` con la actividad resuelta falla.
+- Espera a que el inicio termine de cargar antes de mandar teclas (`input keyevent`), o van a la barra lateral.
+- Capturas: `adb exec-out screencap -p > archivo.png`. El video (`SurfaceView`) sale negro en la captura aunque se reproduzca.
+- **No cambies ajustes del sistema del TV por adb** al probar; la reproducción ya mantiene la pantalla encendida. Cuidado con teclas sueltas: han abierto Disney+ u otras apps.
+- Al abrir la app la primera vez, el input de TV (`com.realtek.tv`) puede quedarse con el foco; reabrir lo arregla.
+
+## Dónde está cada cosa
+
+- Inicio: `app/.../ui/FollowingScreen.kt` (`LiveCard`, `OfflineRail`, cabecera) + `following/FollowingViewModel.kt`.
+- Búsqueda: `ui/SearchScreen.kt` + `search/SearchViewModel.kt`. Al pulsar Abajo en el campo, el foco pasa a la primera fila de resultados.
+- Reproductor: `ui/PlayerScreen.kt`, `ui/PlayerControls.kt`, `player/`. VODs: `ui/VodPlayerScreen.kt`.
+- Anuncios y latencia: `stream/` (`AdPlaylistFilter`, `BackupPlaylist`, `LowLatencyPlaylist`).
+- API de Twitch: `api/HelixClient.kt` (Helix), `TwitchIdClient.kt` (device-code).
+
+## Convenciones de git
+
+Rama de trabajo actual: `redesign-transmision`. Commits cortos con prefijo de área (`Chat:`, `Player:`, `Home:`…). No hacer push ni commit sin que se pida.
+
+## Notas de diseño
+
+`.impeccable/` guarda estado de la herramienta de diseño y está en `.gitignore`.

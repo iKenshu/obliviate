@@ -1,29 +1,39 @@
 # ttv-client
 
-Cliente de Twitch de terceros para Android TV (Kotlin + Compose for TV). Estado: **paso 2 del plan**:
-video en vivo con Media3 y chat de solo lectura al lado (emotes de 7TV, BTTV y FFZ), con un HUD de CPU, memoria y reproducción.
+Cliente de Twitch de terceros para Android TV (Kotlin + Compose for TV), pensado para el control remoto con D-pad. Interfaz en español. Abres la app, ves quién está en vivo, pulsas OK y ves el directo con baja latencia y chat con emotes de terceros al lado.
+
+## Qué hace hoy
+
+- **Inicio (Siguiendo):** cuadrícula de canales seguidos que están en vivo, "Populares en Twitch" debajo, y una barra izquierda con los canales sin conexión (OK abre sus videos). Tema «Transmisión»: grafito con naranja reservado para EN VIVO.
+- **Búsqueda de canales** desde el botón Buscar del inicio; los resultados se navegan con el D-pad.
+- **Login** con el flujo de código de dispositivo (código + QR, se aprueba en twitch.tv/activate). El video funciona sin cuenta; con cuenta se añade la lista de seguidos.
+- **Reproductor en vivo** (Media3) con latencia objetivo de 5 s, anuncios cosidos omitidos usando una playlist de respaldo, y barra de control reducida.
+- **Chat de solo lectura** (IRC anónimo) con emotes de Twitch, 7TV, BTTV y FFZ, enlaces con vista previa, GIFs en línea y resaltado de subs, resubs, regalos, raids y primer mensaje.
+- **Página de canal y VODs** con chat reproducido en sincronía y línea de tiempo enfocable con avance acelerado.
 
 ## Módulos
 
 | Módulo | Tipo | Contenido |
 |---|---|---|
-| `chat` | Kotlin/JVM | Parser IRCv3 (`IrcMessage`), `ChatMessage`, `TwitchChatClient` (IRC sobre WebSocket, login anónimo `justinfan`, reconexión con backoff) |
-| `emotes` | Kotlin/JVM | Clientes de 7TV, BTTV y FFZ, `EmoteRepository` (global + canal, prioridad canal > global, 7TV > BTTV > FFZ), `MessageTokenizer` (incluye zero-width) |
-| `stream` | Kotlin/JVM | `TwitchStreamClient` (token `PlaybackAccessToken` en GQL + URL de usher, `StreamOfflineException`), `MasterPlaylist` (variantes con nombre de Twitch) |
-| `app` | Android | Pantalla de prueba, carga de imágenes con Coil 3, presupuesto de animaciones, `PerfMonitor` |
+| `chat` | Kotlin/JVM | Parser IRCv3 (`IrcMessage`), `ChatMessage`, `TwitchChatClient` (IRC sobre WebSocket, `justinfan`, reconexión con backoff), resaltados, enlaces, chat de VODs |
+| `emotes` | Kotlin/JVM | Clientes de 7TV, BTTV y FFZ, `EmoteRepository` (canal > global, 7TV > BTTV > FFZ), `MessageTokenizer` (incluye zero-width) |
+| `stream` | Kotlin/JVM | `TwitchStreamClient` (token GQL + usher), `MasterPlaylist`, filtrado de anuncios (`AdPlaylistFilter`, `BackupPlaylist`), `LowLatencyPlaylist` |
+| `api` | Kotlin/JVM | `HelixClient` (seguidos, en vivo, populares, búsqueda, videos), `TwitchIdClient` (device-code), `TwitchSession` |
+| `app` | Android | Pantallas Compose (`ui/`), ViewModels por función (`following/`, `search/`, `channel/`, `player/`, `auth/`), imágenes con Coil 3, `PerfMonitor` |
 
-`chat` y `emotes` no dependen de Android: sus pruebas corren en el JVM en segundos, y son los candidatos a Rust si un perfil lo justifica.
+`chat`, `emotes`, `stream` y `api` no dependen de Android: sus pruebas corren en el JVM en segundos.
 
-El ID de Twitch del canal sale del `room-id` de `ROOMSTATE` al unirse al chat, así que este paso no necesita client ID, OAuth ni Helix.
+Más contexto de producto en [PRODUCT.md](PRODUCT.md). Convenciones para trabajar en el repo en [CLAUDE.md](CLAUDE.md).
 
 ## Compilar y probar
 
-Requiere JDK 17 y Android SDK 35 (`local.properties` apunta al SDK).
+Requiere un JDK reciente (el proyecto compila con Gradle 9.9.1, AGP 9.5.1 y Kotlin 2.4.21; el bytecode es Java 17) y Android SDK 35 (`local.properties` apunta al SDK).
 
 ```bash
-./gradlew :chat:test :emotes:test :stream:test             # pruebas offline
+./gradlew :chat:test :emotes:test :stream:test :api:test    # pruebas offline
 ./gradlew :chat:test :emotes:test :stream:test -PliveTests  # + pruebas contra Twitch IRC, GQL/usher, 7TV, BTTV, FFZ reales
 #   canal en vivo para :stream: -Pchannel=<login> (por defecto ohnepixel)
+./gradlew :app:installDebug                       # instala el debug en el TV conectado por adb
 ./gradlew :app:assembleRelease                    # APK firmado con clave debug (solo pruebas locales)
 ```
 
@@ -37,7 +47,7 @@ scripts/perf.sh hud 300            # CSV de CPU/memoria/FPS cada segundo -> trac
 scripts/perf.sh trace 20           # traza Perfetto -> traces/, abrir en ui.perfetto.dev
 ```
 
-La pantalla por defecto es el reproductor: video a la izquierda y chat a la derecha. En el control, OK/centro muestra u oculta el chat y arriba muestra u oculta el HUD.
+En el reproductor, video a la izquierda y chat a la derecha. OK/centro muestra u oculta el chat y arriba muestra u oculta el HUD.
 
 Extras de lanzamiento: `--es channel <login>`, `--es screen chat` (pantalla de prueba del paso 1), `--ei maxHeight 720` (limita la resolución en TVs débiles), `--ei chatAnim <n>` y `--ei gridAnim <n>` (máximo de emotes animados simultáneos; 0 = todos estáticos). Compara el CSV con `chatAnim 0` contra el valor por defecto (12) para ver cuánto cuestan las animaciones.
 
@@ -67,8 +77,12 @@ Canal `ohnepixel` a 1080p60 (6,9 Mbps, `avc1.640C28`), build release, 60 s: deco
 
 ## Pendiente / limitaciones conocidas
 
-- WebSocket de 7TV (EventAPI) para cambios de emotes en vivo: no implementado. `EmoteRepository.sevenTvChannelSetId` ya guarda el ID del set para suscribirse.
-- Modificadores de efecto de FFZ (`ffzHyper`, `ffzSpin`…) se ignoran; solo se dibujan los modificadores de superposición.
+- Sin verificar: pulsar OK en un canal en vivo desde los resultados de búsqueda (abrir el reproductor).
+- Las tarjetas del inicio no muestran el avatar del canal: `LiveChannel` no lo trae y haría falta una consulta de usuarios en `HelixClient`.
+- Latencia: las listas de Twitch no traen `EXT-X-SERVER-CONTROL` y ExoPlayer ignora `#EXT-X-TWITCH-PREFETCH`, así que la baja latencia real (~2 s) necesitaría soportar esos segmentos.
+- WebSocket de 7TV (EventAPI) para cambios de emotes en vivo: no implementado (`EmoteRepository.sevenTvChannelSetId` ya guarda el ID del set).
+- Modificadores de efecto de FFZ (`ffzHyper`, `ffzSpin`…) se ignoran.
 - Los mensajes que llegan antes de cargar los emotes del canal no se vuelven a tokenizar.
-- Badges, escritura en chat, login, Helix, selector de calidad y VODs: siguientes pasos del plan.
+- Badges, escritura en chat y selector de calidad: sin hacer.
 - WebP animado en Android 7–8 (API 24–27) se muestra estático.
+- El nombre público del producto no está decidido (no puede contener "Twitch").

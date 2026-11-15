@@ -26,8 +26,10 @@ import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.media3.exoplayer.upstream.ParsingLoadable
+import io.github.ttvclient.stream.AdPlaylistFilter
 import io.github.ttvclient.stream.LowLatencyPlaylist
 import io.github.ttvclient.stream.StreamOfflineException
+import io.github.ttvclient.stream.TwitchBackupPlaylist
 import io.github.ttvclient.stream.TwitchStreamClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -49,6 +51,14 @@ data class PlayerStats(
     val liveOffsetMs: Long = 0,
     /** Stalls after playback started; the cost of sitting close to the live edge. */
     val rebuffers: Int = 0,
+    /** Twitch is playing a stitched ad right now. */
+    val adBreak: Boolean = false,
+    /** During the ad we play the backup playlist's live video; false = holding the last frame. */
+    val adOnBackup: Boolean = false,
+    /** Ad segments dropped (no backup copy) since this player started. */
+    val adSegmentsRemoved: Long = 0,
+    /** Ad segments replaced with backup video since this player started. */
+    val adSegmentsReplaced: Long = 0,
 )
 
 /**
@@ -69,10 +79,13 @@ class PlayerViewModel(
     // Same connection pool, but no HTTP cache: video segments would just churn the 10 MB JSON cache.
     private val videoHttp = http.newBuilder().cache(null).build()
 
+    // During ads, plays the same segments as another player type sees them (often ad-free).
+    private val ads = AdPlaylistFilter(TwitchBackupPlaylist(streams, videoHttp, channel))
+
     val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
         .setMediaSourceFactory(
             HlsMediaSource.Factory(OkHttpDataSource.Factory(videoHttp))
-                .setPlaylistParserFactory(TwitchLowLatencyParserFactory()),
+                .setPlaylistParserFactory(TwitchLowLatencyParserFactory(ads)),
         )
         // Near the live edge there is never much buffered: start and resume as soon as ~0.5–1 s
         // is available instead of ExoPlayer's 2.5 s / 5 s defaults, which would add that much latency.
@@ -213,6 +226,10 @@ class PlayerViewModel(
                     it.copy(
                         bufferMs = player.totalBufferedDuration,
                         liveOffsetMs = player.currentLiveOffset.takeIf { o -> o != C.TIME_UNSET } ?: 0,
+                        adBreak = ads.inAdBreak,
+                        adOnBackup = ads.onBackup,
+                        adSegmentsRemoved = ads.removedSegments,
+                        adSegmentsReplaced = ads.replacedSegments,
                     )
                 }
             }
@@ -322,9 +339,12 @@ class PlayerViewModel(
     }
 }
 
-/** Feeds every media playlist through [LowLatencyPlaylist.rewrite] before ExoPlayer parses it. */
+/**
+ * Feeds every media playlist through [AdPlaylistFilter] and then [LowLatencyPlaylist.rewrite]
+ * before ExoPlayer parses it. Order matters: the ad filter decides which prefetch hints survive.
+ */
 @OptIn(UnstableApi::class)
-private class TwitchLowLatencyParserFactory : HlsPlaylistParserFactory {
+private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) : HlsPlaylistParserFactory {
     private val default = DefaultHlsPlaylistParserFactory()
 
     override fun createPlaylistParser(): ParsingLoadable.Parser<HlsPlaylist> =
@@ -336,7 +356,7 @@ private class TwitchLowLatencyParserFactory : HlsPlaylistParserFactory {
     ): ParsingLoadable.Parser<HlsPlaylist> = wrap(default.createPlaylistParser(multivariantPlaylist, previousMediaPlaylist))
 
     private fun wrap(parser: ParsingLoadable.Parser<HlsPlaylist>) = ParsingLoadable.Parser { uri, input ->
-        val text = LowLatencyPlaylist.rewrite(input.readBytes().decodeToString())
+        val text = LowLatencyPlaylist.rewrite(ads.filter(input.readBytes().decodeToString()))
         parser.parse(uri, text.byteInputStream())
     }
 }

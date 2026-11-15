@@ -1,0 +1,166 @@
+package io.github.ttvclient.stream
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AdPlaylistFilterTest {
+    private fun live(name: String) = listOf("#EXTINF:1.000,live", "https://edge.example/$name.ts")
+    private fun ad(name: String) = listOf(
+        "#EXT-X-DATERANGE:ID=\"stitched-ad-$name\",CLASS=\"twitch-stitched-ad\",START-DATE=\"2026-11-15T14:43:07Z\"",
+        "#EXTINF:2.002,Amazon|123",
+        "https://edge.example/ad-$name.ts",
+    )
+
+    private fun playlist(seq: Long, vararg segments: List<String>, prefetch: String? = "next") = buildList {
+        add("#EXTM3U"); add("#EXT-X-VERSION:3"); add("#EXT-X-TARGETDURATION:6"); add("#EXT-X-MEDIA-SEQUENCE:$seq")
+        segments.forEach { addAll(it) }
+        if (prefetch != null) add("#EXT-X-TWITCH-PREFETCH:https://edge.example/$prefetch.ts")
+    }.joinToString("\n")
+
+    private fun String.mediaSequence() = lines().first { it.startsWith("#EXT-X-MEDIA-SEQUENCE:") }.substringAfter(':').toLong()
+    private fun String.uris() = lines().filter { it.startsWith("https://") }
+    private fun String.prefetch() = lines().filter { it.startsWith("#EXT-X-TWITCH-PREFETCH") }
+
+    /** Output sequence number of each kept segment URI. */
+    private fun String.numbered(): Map<String, Long> {
+        val seq = mediaSequence()
+        return uris().withIndex().associate { (i, u) -> u to seq + i }
+    }
+
+    @Test fun playlistWithoutAdsIsUntouched() {
+        val f = AdPlaylistFilter()
+        val text = playlist(100, live("a"), live("b"))
+        assertEquals(text, f.filter(text))
+        assertFalse(f.inAdBreak)
+    }
+
+    @Test fun masterPlaylistIsUntouched() {
+        val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhttps://x/720.m3u8"
+        assertEquals(master, AdPlaylistFilter().filter(master))
+    }
+
+    @Test fun adSegmentsAreRemovedAndBreakIsReported() {
+        val f = AdPlaylistFilter()
+        val out = f.filter(playlist(100, live("a"), live("b"), ad("1"), ad("2")))
+        assertEquals(listOf("https://edge.example/a.ts", "https://edge.example/b.ts"), out.uris())
+        assertTrue(f.inAdBreak)
+        assertEquals(2, f.removedSegments)
+        assertTrue("prefetch during an ad points at ad media", out.prefetch().isEmpty())
+        assertFalse(out.contains("stitched-ad"))
+    }
+
+    @Test fun liveSegmentsKeepGapFreeStableNumbersAcrossRefreshes() {
+        val f = AdPlaylistFilter()
+        // Window slides by one segment per refresh: a b [ad1 ad2] c d
+        val r1 = f.filter(playlist(100, live("a"), live("b"), ad("1"))).numbered()
+        val r2 = f.filter(playlist(101, live("b"), ad("1"), ad("2"))).numbered()
+        val r3 = f.filter(playlist(102, ad("1"), ad("2"), live("c"))).numbered()
+        val r4 = f.filter(playlist(103, ad("2"), live("c"), live("d"))).numbered()
+        val r5 = f.filter(playlist(104, live("c"), live("d"), live("e"))).numbered()
+
+        val b = "https://edge.example/b.ts"
+        val c = "https://edge.example/c.ts"
+        assertEquals(r1[b], r2[b])
+        assertEquals("c follows b directly", r1[b]!! + 1, r3[c])
+        assertEquals(r3[c], r4[c])
+        assertEquals(r3[c], r5[c])
+        assertEquals(r5[c]!! + 2, r5["https://edge.example/e.ts"])
+        assertFalse(f.inAdBreak)
+    }
+
+    @Test fun firstLiveSegmentAfterAdIsADiscontinuityEvenAfterTheAdScrollsOut() {
+        val f = AdPlaylistFilter()
+        f.filter(playlist(100, live("a"), ad("1")))
+        val during = f.filter(playlist(101, ad("1"), live("c"), live("d"))).lines()
+        // c is first in the window, so its discontinuity is folded into the sequence number.
+        assertEquals("#EXT-X-DISCONTINUITY-SEQUENCE:1", during.first { it.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE") })
+
+        val f2 = AdPlaylistFilter()
+        val out = f2.filter(playlist(100, live("a"), ad("1"), live("c"))).lines()
+        val c = out.indexOf("https://edge.example/c.ts")
+        assertEquals("#EXT-X-DISCONTINUITY", out[c - 2])
+        assertEquals("#EXT-X-DISCONTINUITY-SEQUENCE:0", out.first { it.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE") })
+
+        val later = f2.filter(playlist(102, live("c"), live("d"))).lines()
+        assertEquals("#EXT-X-DISCONTINUITY-SEQUENCE:1", later.first { it.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE") })
+        assertFalse(later.contains("#EXT-X-DISCONTINUITY"))
+    }
+
+    @Test fun prefetchComesBackOnceAdMarkersAreGone() {
+        val f = AdPlaylistFilter()
+        f.filter(playlist(100, live("a"), ad("1")))
+        val out = f.filter(playlist(102, live("c"), live("d"), prefetch = "e"))
+        assertEquals(listOf("#EXT-X-TWITCH-PREFETCH:https://edge.example/e.ts"), out.prefetch())
+    }
+
+    @Test fun worksWithLowLatencyRewriteAfterIt() {
+        val f = AdPlaylistFilter()
+        f.filter(playlist(100, live("a"), ad("1")))
+        val out = LowLatencyPlaylist.rewrite(f.filter(playlist(102, live("c"), live("d"), prefetch = "e")))
+        assertEquals(3, out.lines().count { it.startsWith("#EXTINF") })
+        assertEquals("#EXT-X-TARGETDURATION:1", out.lines().first { it.startsWith("#EXT-X-TARGETDURATION") })
+    }
+
+    private fun backupLive(name: String) = listOf("#EXTINF:2.000,live", "https://backup.example/$name.ts")
+
+    @Test fun adSegmentsAreReplacedWithBackupSegmentsOfTheSameNumber() {
+        val backup = playlist(100, backupLive("a"), backupLive("b"), backupLive("c"), backupLive("d"), prefetch = null)
+        val f = AdPlaylistFilter { backup }
+        val out = f.filter(playlist(100, live("a"), live("b"), ad("1"), ad("2")))
+        assertEquals(
+            listOf("https://edge.example/a.ts", "https://edge.example/b.ts", "https://backup.example/c.ts", "https://backup.example/d.ts"),
+            out.uris(),
+        )
+        assertEquals(100, out.mediaSequence())
+        assertEquals(2, f.replacedSegments)
+        assertEquals(0, f.removedSegments)
+        assertTrue(f.inAdBreak)
+        assertTrue(f.onBackup)
+        // One discontinuity where the picture switches to the backup rendition.
+        assertEquals(1, out.lines().count { it == "#EXT-X-DISCONTINUITY" })
+        assertFalse(out.contains("stitched-ad"))
+    }
+
+    @Test fun switchingBackToLiveIsADiscontinuityAndNumbersStayStable() {
+        var backup = playlist(100, backupLive("a"), backupLive("b"), backupLive("c"), prefetch = null)
+        val f = AdPlaylistFilter { backup }
+        val r1 = f.filter(playlist(100, live("a"), live("b"), ad("1"))).numbered()
+        backup = playlist(101, backupLive("b"), backupLive("c"), backupLive("d"), prefetch = null)
+        val r2 = f.filter(playlist(101, live("b"), ad("1"), live("d")))
+        assertEquals(102L, r1["https://backup.example/c.ts"])
+        assertEquals(102L, r2.numbered()["https://backup.example/c.ts"])
+        assertEquals(103L, r2.numbered()["https://edge.example/d.ts"])
+        assertEquals(2, r2.lines().count { it == "#EXT-X-DISCONTINUITY" })
+        assertFalse(f.onBackup)
+    }
+
+    @Test fun adAtTheEdgeWaitsForTheBackupToCatchUp() {
+        var backup = playlist(100, backupLive("a"), backupLive("b"), prefetch = null)
+        val f = AdPlaylistFilter { backup }
+        val r1 = f.filter(playlist(100, live("a"), live("b"), ad("1")))
+        assertEquals(listOf("https://edge.example/a.ts", "https://edge.example/b.ts"), r1.uris())
+        assertEquals(0, f.removedSegments)
+        backup = playlist(100, backupLive("a"), backupLive("b"), backupLive("c"), prefetch = null)
+        val r2 = f.filter(playlist(100, live("a"), live("b"), ad("1")))
+        assertEquals("https://backup.example/c.ts", r2.uris().last())
+        assertEquals(1, f.replacedSegments)
+    }
+
+    @Test fun backupWithAdsToo_fallsBackToDropping() {
+        val backup = playlist(100, backupLive("a"), backupLive("b"), ad("x"), prefetch = null)
+        val f = AdPlaylistFilter { backup }
+        val out = f.filter(playlist(100, live("a"), live("b"), ad("1")))
+        assertEquals(listOf("https://edge.example/a.ts", "https://edge.example/b.ts"), out.uris())
+        assertEquals(1, f.removedSegments)
+        assertFalse(f.onBackup)
+    }
+
+    @Test fun failingBackupBehavesLikeNoBackup() {
+        val f = AdPlaylistFilter { null }
+        val out = f.filter(playlist(100, live("a"), live("b"), ad("1")))
+        assertEquals(2, out.uris().size)
+        assertEquals(1, f.removedSegments)
+    }
+}

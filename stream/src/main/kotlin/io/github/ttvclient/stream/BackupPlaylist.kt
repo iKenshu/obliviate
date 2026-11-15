@@ -1,0 +1,104 @@
+package io.github.ttvclient.stream
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+
+/** Supplies a second media playlist of the same channel, used to fill ad breaks. Blocking. */
+fun interface BackupPlaylistSource {
+    /** The backup media playlist text, or null when none could be fetched. */
+    fun mediaPlaylist(): String?
+}
+
+/**
+ * Fetches the channel's media playlist as another player type would see it.
+ *
+ * Every player type gets the same segments with the same `#EXT-X-MEDIA-SEQUENCE` numbering (we
+ * checked against the live API), but Twitch stitches ads per player type, and types like `embed`
+ * or `autoplay` often get none. So during an ad in the main playlist, segment N of the backup is
+ * the live segment the ad replaced. Same approach as the TwitchAdSolutions `vaft` script.
+ *
+ * Tries [playerTypes] in order, keeps the first one whose playlist has no ad, and moves on to
+ * the next when that one starts serving ads too. Picks a rendition of at most [maxHeight] lines,
+ * since backups often only offer low renditions anyway.
+ *
+ * Call it from a background thread: it does network I/O. ExoPlayer's loader threads are fine.
+ */
+class TwitchBackupPlaylist(
+    private val client: TwitchStreamClient,
+    private val http: OkHttpClient,
+    private val login: String,
+    private val playerTypes: List<PlayerType> = DEFAULT_TYPES,
+    private val maxHeight: Int = 720,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : BackupPlaylistSource {
+
+    data class PlayerType(val playerType: String, val platform: String)
+
+    private var index = 0
+    private var mediaUrl: String? = null
+    private var resolvedAt = 0L
+
+    @Synchronized
+    override fun mediaPlaylist(): String? {
+        var fallback: String? = null
+        repeat(playerTypes.size) {
+            val text = try {
+                fetch()
+            } catch (e: IOException) {
+                null
+            }
+            if (text != null && !hasAds(text)) return text
+            if (text != null && fallback == null) fallback = text // still useful for its live segments
+            index = (index + 1) % playerTypes.size
+            mediaUrl = null
+        }
+        return fallback
+    }
+
+    private fun fetch(): String {
+        val url = mediaUrl?.takeIf { clock() - resolvedAt < TOKEN_REFRESH_MS } ?: resolve()
+        return http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                mediaUrl = null // expired token or rotated edge: resolve again next time
+                throw IOException("backup playlist HTTP ${resp.code}")
+            }
+            resp.body?.string().orEmpty()
+        }
+    }
+
+    private fun resolve(): String {
+        val type = playerTypes[index]
+        val token = runBlocking { client.accessToken(login, type.playerType, type.platform) }
+        val master = http.newCall(Request.Builder().url(client.masterPlaylistUrl(login, token)).build()).execute()
+            .use { resp ->
+                if (!resp.isSuccessful) throw IOException("backup usher HTTP ${resp.code}")
+                resp.body?.string().orEmpty()
+            }
+        val video = MasterPlaylist.parse(master).filterNot { it.isAudioOnly }
+        val pick = video.filter { (it.height ?: 0) <= maxHeight }.maxByOrNull { it.bandwidth }
+            ?: video.minByOrNull { it.bandwidth }
+            ?: throw IOException("backup master has no video rendition")
+        mediaUrl = pick.url
+        resolvedAt = clock()
+        return pick.url
+    }
+
+    companion object {
+        val DEFAULT_TYPES = listOf(
+            PlayerType("embed", "web"),
+            PlayerType("autoplay", "android"),
+            PlayerType("popout", "web"),
+            PlayerType("picture-by-picture", "web"),
+        )
+
+        /** Tokens last about 20 minutes; resolve before that. */
+        private const val TOKEN_REFRESH_MS = 10 * 60_000L
+
+        internal fun hasAds(media: String): Boolean =
+            "stitched-ad" in media || media.lineSequence().any {
+                it.startsWith("#EXTINF:") && !it.substringAfter(',', "").trim().startsWith("live")
+            }
+    }
+}

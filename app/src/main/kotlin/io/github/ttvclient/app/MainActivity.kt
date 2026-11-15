@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
             PerfMonitor {
                 val p = player?.stats?.value
                 "msgs_per_s=${vm.messagesPerSecond.value};anim=${chatBudget.active}+${gridBudget.active}" +
-                    (p?.let { ";video=${it.video.replace(',', '+')};dropped=${it.droppedFrames};buffer_ms=${it.bufferMs};live_offset_ms=${it.liveOffsetMs};rebuffers=${it.rebuffers}" } ?: "")
+                    (p?.let { ";video=${it.video.replace(',', '+')};dropped=${it.droppedFrames};buffer_ms=${it.bufferMs};live_offset_ms=${it.liveOffsetMs};rebuffers=${it.rebuffers};ad_break=${it.adBreak};ad_on_backup=${it.adOnBackup};ad_segments_replaced=${it.adSegmentsReplaced};ad_segments_removed=${it.adSegmentsRemoved}" } ?: "")
             }
         }
         LaunchedEffect(monitor) { monitor.start(this) }

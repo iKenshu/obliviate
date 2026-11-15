@@ -168,6 +168,19 @@ fun PlayerScreen(
         Box(Modifier.weight(1f).fillMaxHeight()) {
             VideoSurface(player)
             if (showHud) Hud(player.channel, stats, perf, Modifier.align(Alignment.TopStart))
+            if (stats.adBreak) {
+                Text(
+                    if (stats.adOnBackup) "Anuncio evitado · directo en calidad reducida"
+                    else "Saltando anuncio · el directo vuelve enseguida",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 27.dp, end = 32.dp) // overscan-safe
+                        .background(Color(0xB3000000), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
             // Plain fade on a graphics layer: cheap on low-end TVs, no layout work per frame.
             val alpha by animateFloatAsState(if (showControls) 1f else 0f, tween(200), label = "controls")
             if (alpha > 0f) {
@@ -240,9 +253,10 @@ private fun Hud(channel: String, s: PlayerStats, perf: PerfSample, modifier: Mod
     ) {
         Text("#$channel · ${s.status}", color = Color.White, fontSize = 14.sp)
         Text(
-            "%s · %s\ndropped %d · stalls %d · buffer %.1fs · live -%.1fs\nCPU %.0f%% (/%d) · PSS %.0f MB · heap %.0f · native %.0f · %d fps · jank %d".format(
+            "%s · %s\ndropped %d · stalls %d · buffer %.1fs · live -%.1fs · ads %d/%d%s\nCPU %.0f%% (/%d) · PSS %.0f MB · heap %.0f · native %.0f · %d fps · jank %d".format(
                 java.util.Locale.US,
                 s.video, s.decoder, s.droppedFrames, s.rebuffers, s.bufferMs / 1000f, s.liveOffsetMs / 1000f,
+                s.adSegmentsReplaced, s.adSegmentsRemoved, if (s.adBreak) " (now)" else "",
                 perf.cpuPercent, perf.cores, perf.pssMb, perf.javaHeapMb, perf.nativeHeapMb, perf.fps, perf.jankFrames,
             ),
             color = Muted,

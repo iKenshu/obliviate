@@ -40,7 +40,12 @@ class TwitchStreamClient(
     private val clientId: String = WEB_CLIENT_ID,
 ) {
 
-    suspend fun accessToken(login: String): PlaybackToken = withContext(Dispatchers.IO) {
+    /**
+     * [playerType] and [platform] pick which player Twitch thinks is asking. "site"/"web" is the
+     * normal player; other types (embed, autoplay/android, ...) get the same segments but often no
+     * stitched ads, which [TwitchBackupPlaylist] uses to fill ad breaks.
+     */
+    suspend fun accessToken(login: String, playerType: String = "site", platform: String = "web"): PlaybackToken = withContext(Dispatchers.IO) {
         val body = buildJsonObject {
             put("operationName", "PlaybackAccessToken_Template")
             put("query", TOKEN_QUERY)
@@ -49,8 +54,8 @@ class TwitchStreamClient(
                 put("login", login)
                 put("isVod", false)
                 put("vodID", "")
-                put("playerType", "site")
-                put("platform", "web")
+                put("playerType", playerType)
+                put("platform", platform)
             }
         }.toString()
         val req = Request.Builder()

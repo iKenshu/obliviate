@@ -1,0 +1,62 @@
+package io.github.ttvclient.chat
+
+/**
+ * Why a chat line stands out: a USERNOTICE event (subs, gifts, raids, announcements) or a
+ * viewer's first message in the channel. Wording is left to the UI; [ChatMessage.systemText]
+ * keeps Twitch's own English text for events not modeled here.
+ */
+sealed interface ChatHighlight {
+    /** `sub` / `resub`. [plan] is `Prime`, `1000`, `2000` or `3000`; [months] is cumulative. */
+    data class Sub(val plan: String, val months: Int, val resub: Boolean) : ChatHighlight {
+        val isPrime: Boolean get() = plan.equals("Prime", ignoreCase = true)
+    }
+
+    /**
+     * `subgift` to one viewer. [communityGiftId] is set when it belongs to a `submysterygift`;
+     * Twitch then sends one of these per recipient right after the mystery gift line.
+     */
+    data class Gift(val recipient: String, val plan: String, val months: Int, val communityGiftId: String?) : ChatHighlight
+
+    /** `submysterygift`: [count] subs gifted to random viewers. */
+    data class MysteryGift(val count: Int, val plan: String) : ChatHighlight
+
+    /** `giftpaidupgrade` / `anongiftpaidupgrade` / `primepaidupgrade`: a gifted or Prime sub turned paid. */
+    data class Upgrade(val fromGifter: String?, val fromPrime: Boolean) : ChatHighlight
+
+    data class Raid(val viewers: Int) : ChatHighlight
+
+    /** Mod/broadcaster `/announce`. [color] is `PRIMARY`, `BLUE`, `GREEN`, `ORANGE` or `PURPLE`. */
+    data class Announcement(val color: String) : ChatHighlight
+
+    /** PRIVMSG with `first-msg=1`: the sender's first message in this channel. */
+    data object FirstMessage : ChatHighlight
+
+    /** Any other USERNOTICE (`msg-id` kept); the UI shows [ChatMessage.systemText]. */
+    data class Other(val msgId: String) : ChatHighlight
+
+    companion object {
+        /** Display name Twitch uses for anonymous gifters. */
+        const val ANONYMOUS_LOGIN = "ananonymousgifter"
+
+        internal fun fromUserNotice(tags: Map<String, String>): ChatHighlight {
+            fun p(name: String) = tags["msg-param-$name"].orEmpty()
+            fun int(name: String) = p(name).toIntOrNull() ?: 0
+            return when (val id = tags["msg-id"].orEmpty()) {
+                "sub", "resub" -> Sub(p("sub-plan"), int("cumulative-months").coerceAtLeast(1), resub = id == "resub")
+                "subgift", "anonsubgift" -> Gift(
+                    recipient = p("recipient-display-name").ifEmpty { p("recipient-user-name") },
+                    plan = p("sub-plan"),
+                    months = int("gift-months").coerceAtLeast(1),
+                    communityGiftId = p("community-gift-id").ifEmpty { null },
+                )
+                "submysterygift", "anonsubmysterygift" -> MysteryGift(int("mass-gift-count").coerceAtLeast(1), p("sub-plan"))
+                "giftpaidupgrade" -> Upgrade(p("sender-name").ifEmpty { p("sender-login") }.ifEmpty { null }, fromPrime = false)
+                "anongiftpaidupgrade" -> Upgrade(null, fromPrime = false)
+                "primepaidupgrade" -> Upgrade(null, fromPrime = true)
+                "raid" -> Raid(int("viewerCount"))
+                "announcement" -> Announcement(p("color").ifEmpty { "PRIMARY" })
+                else -> Other(id)
+            }
+        }
+    }
+}

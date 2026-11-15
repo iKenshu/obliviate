@@ -106,7 +106,7 @@ class TwitchChatClient(
     }
 
     private fun map(msg: IrcMessage): ChatEvent? = when (msg.command) {
-        "PRIVMSG" -> ChatMessage.fromIrc(msg)?.let { ChatEvent.Message(it) }
+        "PRIVMSG", "USERNOTICE" -> ChatMessage.fromIrc(msg)?.let { ChatEvent.Message(it) }
         "ROOMSTATE" -> msg.tags["room-id"]?.let {
             ChatEvent.RoomState(msg.params.firstOrNull()?.removePrefix("#").orEmpty(), it)
         }

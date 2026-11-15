@@ -27,19 +27,32 @@ data class ChatMessage(
     val twitchEmotes: List<TwitchEmoteRange>,
     val timestampMs: Long,
     val gifs: List<ChatGif> = emptyList(),
+    /** Set for USERNOTICE events and first messages; null for ordinary chat. */
+    val highlight: ChatHighlight? = null,
+    /** Twitch's English `system-msg` for USERNOTICE events ("Foo subscribed with Prime."). */
+    val systemText: String? = null,
 ) {
     companion object {
         private const val ACTION_PREFIX = "\u0001ACTION "
 
-        /** Builds a [ChatMessage] from a PRIVMSG. Returns null for other commands. */
+        /**
+         * Builds a [ChatMessage] from a PRIVMSG or USERNOTICE. Returns null for other commands.
+         * A USERNOTICE without a user message (most gifts, raids) gets empty [text].
+         */
         fun fromIrc(msg: IrcMessage): ChatMessage? {
-            if (msg.command != "PRIVMSG" || msg.params.size < 2) return null
-            var text = msg.params[1]
+            val notice = msg.command == "USERNOTICE"
+            if (notice) {
+                if (msg.params.isEmpty()) return null
+            } else if (msg.command != "PRIVMSG" || msg.params.size < 2) {
+                return null
+            }
+            var text = msg.params.getOrNull(1).orEmpty()
             val isAction = text.startsWith(ACTION_PREFIX)
             // Twitch emote positions are relative to the text *without* the ACTION wrapper.
             if (isAction) text = text.removePrefix(ACTION_PREFIX).removeSuffix("\u0001")
             val tags = msg.tags
-            val login = msg.nick ?: tags["login"].orEmpty()
+            // USERNOTICE comes from tmi.twitch.tv; the user is in the `login` tag.
+            val login = (if (notice) tags["login"] else msg.nick ?: tags["login"]).orEmpty()
             return ChatMessage(
                 id = tags["id"] ?: "${login}-${tags["tmi-sent-ts"]}",
                 channel = msg.params[0].removePrefix("#"),
@@ -54,6 +67,12 @@ data class ChatMessage(
                 twitchEmotes = parseEmotes(tags["emotes"], text),
                 timestampMs = tags["tmi-sent-ts"]?.toLongOrNull() ?: System.currentTimeMillis(),
                 gifs = parseGifs(tags["gifs"], text),
+                highlight = when {
+                    notice -> ChatHighlight.fromUserNotice(tags)
+                    tags["first-msg"] == "1" -> ChatHighlight.FirstMessage
+                    else -> null
+                },
+                systemText = if (notice) tags["system-msg"]?.takeIf { it.isNotBlank() } else null,
             )
         }
 

@@ -10,6 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
@@ -87,12 +90,26 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
         }
         annotated to inline
     }
-    if (message.gifUrls.isEmpty() && message.previewUrl == null) {
+    val highlight = message.highlight
+    if (highlight == null && message.gifUrls.isEmpty() && message.previewUrl == null) {
         BasicText(text = text, style = style, inlineContent = inline, modifier = modifier)
         return
     }
-    Column(modifier) {
-        BasicText(text = text, style = style, inlineContent = inline)
+    val hasBody = message.segments.isNotEmpty()
+    Column(if (highlight != null) modifier.highlighted(Color(highlight.accent)) else modifier) {
+        if (highlight != null) {
+            val labelStyle = remember(highlight.accent, scale) {
+                TextStyle(
+                    color = lerp(Color(highlight.accent), Color.White, 0.4f),
+                    fontSize = 13.sp * scale,
+                    lineHeight = 17.sp * scale,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            BasicText(highlight.label, style = labelStyle, modifier = if (hasBody) Modifier.padding(bottom = 2.dp) else Modifier)
+        }
+        // Gifts and raids usually come without a message: then the label is the whole line.
+        if (hasBody || highlight == null) BasicText(text = text, style = style, inlineContent = inline)
         message.gifUrls.forEach { url ->
             ChatImage(
                 url = url,
@@ -108,6 +125,18 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
 }
 
 private val LinkColor = Color(0xFFBF94FF)
+
+/**
+ * Tinted background and a 3 dp accent bar on the left, drawn in one pass behind the content:
+ * no extra layout nodes or intrinsic measurement, which matters on low-end TVs.
+ */
+private fun Modifier.highlighted(accent: Color): Modifier {
+    val background = accent.copy(alpha = 0.14f)
+    return drawBehind {
+        drawRect(background)
+        drawRect(accent, size = Size(3.dp.toPx(), size.height))
+    }.padding(start = 9.dp, top = 4.dp, end = 6.dp, bottom = 4.dp)
+}
 private val GifHeight = 96.dp
 private val GifMaxWidth = 220.dp
 

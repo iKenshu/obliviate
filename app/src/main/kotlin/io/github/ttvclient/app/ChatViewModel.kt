@@ -34,6 +34,8 @@ data class UiMessage(
     val gifUrls: List<String> = emptyList(),
     /** First link in the message, previewed under the text (not for GIF messages). */
     val previewUrl: String? = null,
+    /** Sub, gift, raid, announcement or first message: drawn with an accent and a label. */
+    val highlight: UiHighlight? = null,
 )
 
 class ChatViewModel(
@@ -84,8 +86,11 @@ class ChatViewModel(
                 }
                 is ChatEvent.Message -> {
                     counter.incrementAndGet()
+                    if (ChatHighlights.isGroupedGift(ev.message)) return@collect
                     // Tokenize off the main thread, once, at arrival.
-                    incoming += ev.message.toUi(emotes.map.value)
+                    val ui = ev.message.toUi(emotes.map.value)
+                    // An event we can't describe and that carries no text would be an empty line.
+                    if (ui.segments.isNotEmpty() || ui.gifUrls.isNotEmpty() || ui.highlight != null) incoming += ui
                 }
                 is ChatEvent.ClearChat -> {
                     val target = ev.userId
@@ -135,6 +140,7 @@ class ChatViewModel(
             segments = MessageTokenizer.tokenize(shown, twitchEmotes, map).trimBlankText(),
             gifUrls = gifs.map { it.url },
             previewUrl = if (gifs.isEmpty()) ChatLinks.find(text).firstOrNull()?.url else null,
+            highlight = ChatHighlights.describe(this),
         )
     }
 

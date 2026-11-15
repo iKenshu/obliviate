@@ -157,17 +157,25 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
             when {
                 line.startsWith(MEDIA_SEQUENCE) -> out += "$MEDIA_SEQUENCE$outSequence"
                 line.startsWith(DISCONTINUITY_SEQUENCE) -> Unit
+                line.startsWith(MAP) -> Unit // written per segment below
                 else -> out += line
             }
         }
         val insertAt = out.indexOfFirst { it.startsWith(MEDIA_SEQUENCE) }.let { if (it < 0) out.size else it + 1 }
         out.add(insertAt, "$DISCONTINUITY_SEQUENCE$outDiscontinuities")
 
+        // fMP4 segments only decode with their own init segment. A backup segment's map usually sits
+        // in the backup playlist's header, so write each segment's map wherever it changes.
+        var map: String? = null
         for (s in kept) {
             val played = replacements[s.seq] ?: s
             // The first segment's discontinuity is already counted in DISCONTINUITY-SEQUENCE.
             if (s.seq in discontinuous && s.seq != firstKept) out += DISCONTINUITY
-            out += played.tags.filterNot { it == DISCONTINUITY || it.startsWith("#EXT-X-DATERANGE") }
+            if (played.map != null && played.map != map) {
+                out += played.map
+                map = played.map
+            }
+            out += played.tags.filterNot { it == DISCONTINUITY || it.startsWith(MAP) || it.startsWith("#EXT-X-DATERANGE") }
             out += played.uri
         }
         // Hints may already point at ad media before the ad shows up as a segment, and during a
@@ -191,8 +199,11 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         }
     }
 
-    /** [time] is the segment's `#EXT-X-PROGRAM-DATE-TIME` in epoch ms, when it has one. */
-    private class Segment(val seq: Long, val tags: List<String>, val uri: String, val isAd: Boolean, val time: Long?)
+    /**
+     * [time] is the segment's `#EXT-X-PROGRAM-DATE-TIME` in epoch ms, when it has one. [map] is the
+     * `#EXT-X-MAP` line in effect for it (fMP4 init segment), from its own tags or anywhere above.
+     */
+    private class Segment(val seq: Long, val tags: List<String>, val uri: String, val isAd: Boolean, val time: Long?, val map: String?)
 
     private class Parsed(
         val mediaSequence: Long,
@@ -211,11 +222,13 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         val prefetch = ArrayList<String>()
         var pending = ArrayList<String>()
         var inSegments = false
+        var map: String? = null
         for (line in lines) {
             when {
                 line.isBlank() -> Unit
                 line.startsWith(PREFETCH) -> prefetch += line
                 line.startsWith("#") -> {
+                    if (line.startsWith(MAP)) map = line
                     if (line.startsWith(EXTINF) || line == DISCONTINUITY ||
                         line.startsWith(PROGRAM_DATE_TIME) || line.startsWith("#EXT-X-DATERANGE")
                     ) inSegments = true
@@ -226,7 +239,7 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
                     val title = extinf?.substringAfter(',', "")?.trim().orEmpty()
                     val time = pending.lastOrNull { it.startsWith(PROGRAM_DATE_TIME) }
                         ?.let { runCatching { Instant.parse(it.removePrefix(PROGRAM_DATE_TIME).trim()).toEpochMilli() }.getOrNull() }
-                    segments += Segment(mediaSequence + segments.size, pending, line, isAd = !title.startsWith("live"), time)
+                    segments += Segment(mediaSequence + segments.size, pending, line, isAd = !title.startsWith("live"), time, map)
                     pending = ArrayList()
                 }
             }
@@ -241,6 +254,7 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         const val DISCONTINUITY_SEQUENCE = "#EXT-X-DISCONTINUITY-SEQUENCE:"
         const val DISCONTINUITY = "#EXT-X-DISCONTINUITY"
         const val PROGRAM_DATE_TIME = "#EXT-X-PROGRAM-DATE-TIME:"
+        const val MAP = "#EXT-X-MAP:"
         val AD_MARKERS = listOf("stitched-ad", "twitch-stitched", "EXT-X-CUE-OUT", "twitch-maf-ad")
 
         /** Ad segments this close to the end of the window may wait one refresh for the backup. */

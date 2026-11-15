@@ -191,6 +191,23 @@ class AdPlaylistFilterTest {
         assertEquals(2, f.replacedSegments)
     }
 
+    @Test fun fmp4BackupSegmentsBringTheirOwnInitSegment() {
+        // The ad's init segment sits in the ad's tags; the backup's sits in its header.
+        val backupMap = "#EXT-X-MAP:URI=\"https://backup.example/init.mp4\""
+        val backup = listOf("#EXTM3U", "#EXT-X-MEDIA-SEQUENCE:2091", backupMap, *datedLive(30, "backup").toTypedArray(), *datedLive(32, "backup").toTypedArray())
+            .joinToString("\n")
+        val f = AdPlaylistFilter { backup }
+        val adWithMap = listOf("#EXT-X-DISCONTINUITY", "#EXT-X-MAP:URI=\"https://edge.example/ad-init.mp4\"") + datedAd(30)
+        val out = f.filter(playlist(0, adWithMap, datedAd(32))).lines()
+        assertEquals(listOf(backupMap), out.filter { it.startsWith("#EXT-X-MAP") })
+        assertTrue("map comes before the first segment", out.indexOf(backupMap) < out.indexOfFirst { it.startsWith("https://") })
+
+        // Back to live: the live segment's own map is written again.
+        val liveMap = "#EXT-X-MAP:URI=\"https://edge.example/init.mp4\""
+        val after = f.filter(playlist(1, datedAd(32), listOf("#EXT-X-DISCONTINUITY", liveMap) + datedLive(34))).lines()
+        assertEquals(listOf(backupMap, liveMap), after.filter { it.startsWith("#EXT-X-MAP") })
+    }
+
     @Test fun resetStartsOverForANewSession() {
         val f = AdPlaylistFilter()
         f.filter(playlist(40, live("a"), ad("1"), live("c")))

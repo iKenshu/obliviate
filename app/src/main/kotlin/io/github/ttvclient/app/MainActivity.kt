@@ -21,7 +21,14 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
+import io.github.ttvclient.api.Video
 import io.github.ttvclient.app.auth.LoginViewModel
+import io.github.ttvclient.app.channel.ChannelRef
+import io.github.ttvclient.app.channel.ChannelViewModel
+import io.github.ttvclient.app.player.VodPlayerViewModel
+import io.github.ttvclient.app.ui.ChannelScreen
+import io.github.ttvclient.app.ui.VodPlayerScreen
+import io.github.ttvclient.chat.VodChatReplay
 import io.github.ttvclient.app.following.FollowingViewModel
 import io.github.ttvclient.app.image.AnimationBudget
 import io.github.ttvclient.app.image.EmoteClock
@@ -33,10 +40,16 @@ import io.github.ttvclient.app.ui.LoginScreen
 import io.github.ttvclient.app.ui.PlayerScreen
 
 private sealed interface Dest {
+    /** Where Back goes; null = Back leaves the app. */
+    val back: Dest? get() = null
+
     data object Login : Dest
     data object Following : Dest
-    /** [fromList]: Back returns to the followed list instead of leaving the app. */
-    data class Player(val channel: String, val chatOnly: Boolean = false, val fromList: Boolean = false) : Dest
+    data class Player(val channel: String, val chatOnly: Boolean = false, override val back: Dest? = null) : Dest
+    data class Channel(val ref: ChannelRef, override val back: Dest = Following) : Dest
+    data class Vod(val video: Video, val channel: Channel) : Dest {
+        override val back: Dest get() = channel
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -78,7 +91,7 @@ class MainActivity : ComponentActivity() {
                     else -> dest
                 }
             }
-            BackHandler(enabled = (dest as? Dest.Player)?.fromList == true) { dest = Dest.Following }
+            BackHandler(enabled = dest.back != null) { dest.back?.let { dest = it } }
 
             MaterialTheme(colorScheme = darkColorScheme()) {
                 when (val d = dest) {
@@ -88,8 +101,24 @@ class MainActivity : ComponentActivity() {
                     Dest.Following -> {
                         // Activity scope: the list, scroll and focus survive a trip to the player.
                         val vm = viewModel { FollowingViewModel(app.helix, app.session) }
-                        FollowingScreen(vm, account?.login.orEmpty()) { dest = Dest.Player(it, fromList = true) }
+                        FollowingScreen(
+                            vm,
+                            account?.login.orEmpty(),
+                            onOpen = { dest = Dest.Player(it, back = Dest.Following) },
+                            onChannel = { dest = Dest.Channel(it) },
+                        )
                     }
+                    is Dest.Channel -> {
+                        // Activity scope: the video list and focus survive a trip into a VOD.
+                        val vm = viewModel { ChannelViewModel(app.helix) }
+                        ChannelScreen(
+                            vm,
+                            d.ref,
+                            onWatchLive = { dest = Dest.Player(d.ref.login, back = d) },
+                            onOpenVideo = { dest = Dest.Vod(it, d) },
+                        )
+                    }
+                    is Dest.Vod -> ScopedViewModels(d) { VodDestination(app, d) }
                     is Dest.Player -> ScopedViewModels(d) { PlayerDestination(app, d, maxHeight) }
                 }
             }
@@ -97,8 +126,21 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
+    private fun VodDestination(app: TtvApp, d: Dest.Vod) {
+        val ref = d.channel.ref
+        val player = viewModel { VodPlayerViewModel(app, app.http, d.video) }
+        val chat = viewModel {
+            val replay = VodChatReplay(ref.login, ref.userId, fetch = { offset ->
+                app.vodChat.page(d.video.id, offset, ref.login, ref.userId)
+            })
+            ChatViewModel(ref.login, replay.events(player.positionMs), app.emoteRepository)
+        }
+        VodPlayerScreen(player, chat, ref.displayName, chatBudget)
+    }
+
+    @Composable
     private fun PlayerDestination(app: TtvApp, d: Dest.Player, maxHeight: Int) {
-        val vm = viewModel { ChatViewModel(d.channel, app.chatClient, app.emoteRepository) }
+        val vm = viewModel { ChatViewModel(d.channel, app.chatClient.connect(d.channel), app.emoteRepository) }
         val player = if (d.chatOnly) null else viewModel { PlayerViewModel(app, app.http, d.channel, maxHeight) }
         val monitor = remember {
             PerfMonitor {

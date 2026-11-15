@@ -44,6 +44,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
@@ -166,7 +167,7 @@ fun PlayerScreen(
             },
     ) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            VideoSurface(player)
+            VideoSurface(player.player)
             if (showHud) Hud(player.channel, stats, perf, Modifier.align(Alignment.TopStart))
             if (stats.adBreak) {
                 Text(
@@ -213,7 +214,7 @@ fun PlayerScreen(
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun VideoSurface(vm: PlayerViewModel) {
+internal fun VideoSurface(exo: ExoPlayer) {
     AndroidView(
         factory = { ctx ->
             // PlayerView uses a SurfaceView: frames go straight to a hardware overlay, without
@@ -224,7 +225,7 @@ private fun VideoSurface(vm: PlayerViewModel) {
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
                 setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
-                player = vm.player
+                player = exo
             }
         },
         onRelease = { it.player = null },

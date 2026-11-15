@@ -26,6 +26,9 @@ data class LiveStream(val login: String, val masterUrl: String, val variants: Li
 
 class StreamOfflineException(login: String) : IOException("$login is offline")
 
+/** usher refused the VOD: 403 for subscriber-only, 404 for deleted or not yet available. */
+class VodUnavailableException(videoId: String, val code: Int) : IOException("VOD $videoId HTTP $code")
+
 /**
  * Resolves a channel login to a playable HLS master playlist, anonymously:
  * 1. `PlaybackAccessToken` on gql.twitch.tv returns a signed token,
@@ -45,15 +48,22 @@ class TwitchStreamClient(
      * normal player; other types (embed, autoplay/android, ...) get the same segments but often no
      * stitched ads, which [TwitchBackupPlaylist] uses to fill ad breaks.
      */
-    suspend fun accessToken(login: String, playerType: String = "site", platform: String = "web"): PlaybackToken = withContext(Dispatchers.IO) {
+    suspend fun accessToken(login: String, playerType: String = "site", platform: String = "web"): PlaybackToken =
+        token(live = true, id = login, playerType = playerType, platform = platform)
+
+    /** Token for a past broadcast, highlight or upload. Anonymous, so sub-only VODs are refused by usher. */
+    suspend fun vodAccessToken(videoId: String): PlaybackToken =
+        token(live = false, id = videoId, playerType = "site", platform = "web")
+
+    private suspend fun token(live: Boolean, id: String, playerType: String, platform: String): PlaybackToken = withContext(Dispatchers.IO) {
         val body = buildJsonObject {
             put("operationName", "PlaybackAccessToken_Template")
             put("query", TOKEN_QUERY)
             putJsonObject("variables") {
-                put("isLive", true)
-                put("login", login)
-                put("isVod", false)
-                put("vodID", "")
+                put("isLive", live)
+                put("login", if (live) id else "")
+                put("isVod", !live)
+                put("vodID", if (live) "" else id)
                 put("playerType", playerType)
                 put("platform", platform)
             }
@@ -68,12 +78,41 @@ class TwitchStreamClient(
             resp.body?.string() ?: throw IOException("GQL empty body")
         }
         val root = json.parseToJsonElement(text).jsonObject
-        val tok = (root["data"] as? JsonObject)?.get("streamPlaybackAccessToken") as? JsonObject
+        val key = if (live) "streamPlaybackAccessToken" else "videoPlaybackAccessToken"
+        val tok = (root["data"] as? JsonObject)?.get(key) as? JsonObject
             ?: throw IOException("GQL returned no token: ${text.take(200)}")
         PlaybackToken(
             value = tok["value"]?.jsonPrimitive?.contentOrNull ?: throw IOException("token without value"),
             signature = tok["signature"]?.jsonPrimitive?.contentOrNull ?: throw IOException("token without signature"),
         )
+    }
+
+    /**
+     * Master playlist URL for a VOD. Unlike live, the variants are plain fMP4/TS playlists with
+     * every segment listed, so ExoPlayer can seek anywhere. Throws [VodUnavailableException] when
+     * usher refuses it (sub-only, deleted, or still processing).
+     */
+    suspend fun resolveVod(videoId: String): String {
+        val token = vodAccessToken(videoId)
+        val url = "$USHER_VOD_URL/$videoId.m3u8".toHttpUrl().newBuilder()
+            .addQueryParameter("sig", token.signature)
+            .addQueryParameter("token", token.value)
+            .addQueryParameter("allow_source", "true")
+            .addQueryParameter("allow_audio_only", "true")
+            .addQueryParameter("player_backend", "mediaplayer")
+            .addQueryParameter("playlist_include_framerate", "true")
+            .addQueryParameter("supported_codecs", "avc1")
+            .addQueryParameter("p", Random.nextInt(0, 1_000_000).toString())
+            .build()
+            .toString()
+        // Probe once so a refusal shows a clear message instead of a player error.
+        withContext(Dispatchers.IO) {
+            http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                if (resp.code == 403 || resp.code == 404) throw VodUnavailableException(videoId, resp.code)
+                if (!resp.isSuccessful) throw IOException("usher HTTP ${resp.code}")
+            }
+        }
+        return url
     }
 
     fun masterPlaylistUrl(login: String, token: PlaybackToken, lowLatency: Boolean = true): String =
@@ -110,6 +149,7 @@ class TwitchStreamClient(
         const val WEB_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"
         private const val GQL_URL = "https://gql.twitch.tv/gql"
         private const val USHER_URL = "https://usher.ttvnw.net/api/channel/hls"
+        private const val USHER_VOD_URL = "https://usher.ttvnw.net/vod"
         private val JSON = "application/json".toMediaType()
         private val json = Json { ignoreUnknownKeys = true }
         private const val TOKEN_QUERY =

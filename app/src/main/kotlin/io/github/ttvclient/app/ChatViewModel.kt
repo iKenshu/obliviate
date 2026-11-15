@@ -14,6 +14,7 @@ import io.github.ttvclient.emotes.ProviderResult
 import io.github.ttvclient.emotes.Segment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,9 +39,13 @@ data class UiMessage(
     val highlight: UiHighlight? = null,
 )
 
+/**
+ * Turns chat events into display lines. [events] is the live IRC feed
+ * ([TwitchChatClient.connect]) or a VOD's chat replay ([io.github.ttvclient.chat.VodChatReplay]).
+ */
 class ChatViewModel(
     val channel: String,
-    private val chat: TwitchChatClient,
+    private val events: Flow<ChatEvent>,
     private val emotes: EmoteRepository,
 ) : ViewModel() {
 
@@ -75,7 +80,7 @@ class ChatViewModel(
 
     private suspend fun collectChat() {
         var loadedRoom: String? = null
-        chat.connect(channel).collect { ev ->
+        events.collect { ev ->
             when (ev) {
                 ChatEvent.Connecting -> _status.value = "connecting"
                 ChatEvent.Joined -> _status.value = "joined"

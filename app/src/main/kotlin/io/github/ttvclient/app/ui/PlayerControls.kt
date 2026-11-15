@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -58,27 +59,39 @@ internal class Control(
 internal fun PlayerControls(
     channel: String,
     status: String?,
-    behindLiveSec: Int,
+    /** Live: seconds behind the edge, drawn as the pill in slot 1. Null for a VOD. */
+    behindLiveSec: Int?,
     controls: List<Control>,
     gapAfter: Int,
     focused: Int,
     menuIndex: Int?,
     modifier: Modifier = Modifier,
+    /** Drawn above the row, e.g. a VOD's progress bar. */
+    above: (@Composable () -> Unit)? = null,
 ) {
     Box(
         modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color(0x80000000), 1f to Color(0xCC000000))),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 56.dp, bottom = 24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ControlSlot(controls[0], focused == 0, if (focused == 0) menuIndex else null)
-            Spacer(Modifier.width(8.dp))
-            LivePill(behindLiveSec, focused = focused == 1)
+        Column(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 56.dp, bottom = 24.dp)) {
+        if (above != null) {
+            above()
+            Spacer(Modifier.height(14.dp))
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (behindLiveSec != null) {
+                ControlSlot(controls[0], focused == 0, if (focused == 0) menuIndex else null)
+                Spacer(Modifier.width(8.dp))
+                LivePill(behindLiveSec, focused = focused == 1)
+            } else {
+                for (i in 0 until gapAfter) ControlSlot(controls[i], focused == i, if (focused == i) menuIndex else null)
+            }
             Spacer(Modifier.width(16.dp))
-            Text(channel, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(
+                channel, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
             if (status != null) {
                 Spacer(Modifier.width(10.dp))
                 Text(status, color = Muted, fontSize = 13.sp, maxLines = 1)
@@ -88,6 +101,7 @@ internal fun PlayerControls(
                 val i = j + gapAfter
                 ControlSlot(c, i == focused, if (i == focused) menuIndex else null, alignEnd = i == controls.lastIndex)
             }
+        }
         }
     }
 }
@@ -206,5 +220,7 @@ internal object Icons {
     val Chat = icon("chat", "M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z")
     val TextSize = icon("text", "M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z")
     val Stats = icon("stats", "M5 9.2h3V19H5V9.2zM10.6 5h2.8v14h-2.8V5zm5.6 8H19v6h-2.8v-6z")
+    val Replay10 = icon("replay10", "M11.99 5V1l-5 5 5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6h-2c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8zm-1.1 11h-.85v-3.26l-1.01.31v-.69l1.77-.63h.09V16zm4.28-1.76c0 .32-.03.6-.1.82s-.17.42-.29.57-.28.26-.45.33-.37.1-.59.1-.41-.03-.59-.1-.33-.18-.46-.33-.23-.34-.3-.57-.11-.5-.11-.82v-.74c0-.32.03-.6.1-.82s.17-.42.29-.57.28-.26.45-.33.37-.1.59-.1.41.03.59.1.33.18.46.33.23.34.3.57.11.5.11.82v.74zm-.85-.86c0-.19-.01-.35-.04-.48s-.07-.23-.12-.31-.11-.14-.19-.17-.16-.05-.25-.05-.18.02-.25.05-.14.09-.19.17-.09.18-.12.31-.04.29-.04.48v.97c0 .19.01.35.04.48s.07.24.12.32.11.14.19.17.16.05.25.05.18-.02.25-.05.14-.09.19-.17.09-.19.11-.32.04-.29.04-.48v-.97z")
+    val Forward30 = icon("forward30", "M18 13c0 3.31-2.69 6-6 6s-6-2.69-6-6 2.69-6 6-6v4l5-5-5-5v4c-4.42 0-8 3.58-8 8s3.58 8 8 8 8-3.58 8-8h-2zm-7.46 2.22c-.06.05-.12.09-.2.12s-.17.04-.27.04c-.09 0-.17-.01-.25-.04s-.14-.06-.2-.11-.1-.1-.13-.17-.05-.14-.05-.22h-.85c0 .21.04.39.12.55s.19.28.33.38.29.18.46.23.35.07.53.07c.21 0 .41-.03.6-.08s.34-.14.48-.24.24-.24.32-.39.12-.33.12-.53c0-.23-.06-.44-.18-.61s-.3-.3-.54-.39c.1-.05.2-.1.28-.17s.15-.14.2-.22.1-.16.13-.25.04-.18.04-.27c0-.2-.04-.37-.11-.53s-.17-.28-.3-.38-.28-.18-.46-.23-.37-.08-.59-.08c-.19 0-.38.03-.54.08s-.32.13-.44.23-.23.22-.3.37-.11.3-.11.48h.85c0-.07.02-.14.05-.2s.07-.11.12-.15.11-.07.18-.1.14-.03.22-.03c.1 0 .18.01.25.04s.13.06.18.11.08.11.11.17.04.14.04.22c0 .18-.05.32-.16.43s-.26.16-.48.16h-.43v.66h.45c.11 0 .2.01.29.04s.16.06.22.11.11.12.14.2.05.18.05.29c0 .09-.01.17-.04.24s-.08.11-.13.17zm3.9-3.44c-.18-.07-.37-.1-.59-.1s-.41.03-.59.1-.33.18-.45.33-.23.34-.29.57-.1.5-.1.82v.74c0 .32.04.6.11.82s.17.42.3.57.28.26.46.33.37.1.59.1.41-.03.59-.1.33-.18.45-.33.22-.34.29-.57.1-.5.1-.82v-.74c0-.32-.04-.6-.11-.82s-.17-.42-.3-.57-.29-.26-.46-.33zm.01 2.57c0 .19-.01.35-.04.48s-.06.24-.11.32-.11.14-.19.17-.16.05-.25.05-.18-.02-.25-.05-.14-.09-.19-.17-.09-.19-.12-.32-.04-.29-.04-.48v-.97c0-.19.01-.35.04-.48s.06-.23.12-.31.11-.14.19-.17.16-.05.25-.05.18.02.25.05.14.09.19.17.09.18.12.31.04.29.04.48v.97z")
     val Check = icon("check", "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z")
 }

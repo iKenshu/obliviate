@@ -28,6 +28,33 @@ data class FollowedChannel(
     val profileImageUrl: String? = null,
 )
 
+/** A past broadcast, highlight or upload. */
+data class Video(
+    val id: String,
+    val userId: String,
+    val title: String,
+    /** "archive" (past broadcast), "highlight" or "upload". */
+    val type: String,
+    /** ISO-8601 UTC. */
+    val createdAt: String,
+    val durationSec: Int,
+    val viewCount: Int,
+    /** Template with %{width} and %{height}; empty while the broadcast is still live. */
+    val thumbnailTemplate: String,
+) {
+    fun thumbnail(width: Int, height: Int): String? = thumbnailTemplate.takeIf { it.isNotEmpty() }
+        ?.replace("%{width}", width.toString())?.replace("%{height}", height.toString())
+
+    companion object {
+        /** Helix durations look like "3h2m1s", "12m5s" or "40s". */
+        fun parseDuration(s: String): Int =
+            Regex("""(\d+)([hms])""").findAll(s).sumOf { m ->
+                val n = m.groupValues[1].toInt()
+                when (m.groupValues[2]) { "h" -> n * 3600; "m" -> n * 60; else -> n }
+            }
+    }
+}
+
 /** Followed channels split for the TV: live ones (most viewers first), then the rest A–Z. */
 data class Following(val live: List<LiveChannel>, val offline: List<FollowedChannel>)
 
@@ -52,6 +79,33 @@ class HelixClient(
             live = live.sortedByDescending { it.viewerCount },
             offline = offline.map { it.copy(profileImageUrl = avatars[it.userId]) }.sortedBy { it.displayName.lowercase() },
         )
+    }
+
+    /** The channel's newest videos, all types, newest first. Needs no extra scope. */
+    suspend fun videos(userId: String, max: Int = 60): List<Video> = session.authorized { account ->
+        val url = "$baseUrl/videos".toHttpUrl().newBuilder()
+            .addQueryParameter("user_id", userId)
+            .addQueryParameter("first", max.coerceIn(1, 100).toString())
+            .addQueryParameter("sort", "time")
+            .build()
+        get(account, url.toString()).objects("data").map { v ->
+            Video(
+                id = v.req("id"),
+                userId = v.req("user_id"),
+                title = v.str("title").orEmpty(),
+                type = v.str("type").orEmpty(),
+                createdAt = v.str("created_at").orEmpty(),
+                durationSec = Video.parseDuration(v.str("duration").orEmpty()),
+                viewCount = v.int("view_count") ?: 0,
+                thumbnailTemplate = v.str("thumbnail_url").orEmpty(),
+            )
+        }
+    }
+
+    /** Whether the channel is live right now, for the channel page's "watch live" button. */
+    suspend fun liveStream(userId: String): LiveChannel? = session.authorized { account ->
+        val url = "$baseUrl/streams".toHttpUrl().newBuilder().addQueryParameter("user_id", userId).build()
+        get(account, url.toString()).objects("data").firstOrNull()?.toLive()
     }
 
     private suspend fun profileImages(account: Account, ids: List<String>): Map<String, String> =

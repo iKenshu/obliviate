@@ -65,6 +65,7 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import io.github.ttvclient.api.FollowedChannel
 import io.github.ttvclient.api.LiveChannel
+import io.github.ttvclient.app.channel.ChannelRef
 import io.github.ttvclient.app.following.FollowingViewModel
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -75,10 +76,16 @@ private val Grayscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSatur
 
 /**
  * Followed channels. Offline channels sit in a left rail as avatars only (like Twitch's sidebar);
- * live channels fill the main area as preview cards. OK opens the player.
+ * live channels fill the main area as preview cards. OK on a live card opens the player, a long
+ * press its channel page; OK on an offline avatar opens the channel page (its past broadcasts).
  */
 @Composable
-fun FollowingScreen(vm: FollowingViewModel, login: String, onOpen: (String) -> Unit) {
+fun FollowingScreen(
+    vm: FollowingViewModel,
+    login: String,
+    onOpen: (String) -> Unit,
+    onChannel: (ChannelRef) -> Unit,
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     LifecycleStartEffect(vm) {
         vm.start()
@@ -125,7 +132,7 @@ fun FollowingScreen(vm: FollowingViewModel, login: String, onOpen: (String) -> U
                         else if (railFocused == c.displayName) railFocused = null
                     }
                 },
-                onOpen = onOpen,
+                onOpen = { c -> onChannel(ChannelRef(c.userId, c.login, c.displayName, c.profileImageUrl)) },
             )
         }
 
@@ -159,7 +166,10 @@ fun FollowingScreen(vm: FollowingViewModel, login: String, onOpen: (String) -> U
                     }
                     following.live.isEmpty() -> fullRow("live-empty") { EmptyState() }
                     else -> items(following.live, key = { "live-${it.userId}" }) { c ->
-                        LiveCard(c, ui.loadedAt, Modifier.channel(c.login)) { onOpen(c.login) }
+                        LiveCard(
+                            c, ui.loadedAt, Modifier.channel(c.login),
+                            onLongClick = { onChannel(ChannelRef(c.userId, c.login, c.displayName)) },
+                        ) { onOpen(c.login) }
                     }
                 }
             }
@@ -175,7 +185,7 @@ private fun OfflineRail(
     channels: List<FollowedChannel>,
     state: androidx.compose.foundation.lazy.LazyListState,
     itemModifier: (FollowedChannel) -> Modifier,
-    onOpen: (String) -> Unit,
+    onOpen: (FollowedChannel) -> Unit,
 ) {
     Column(
         Modifier.width(106.dp).fillMaxHeight().background(Panel).padding(top = 27.dp),
@@ -191,7 +201,7 @@ private fun OfflineRail(
             verticalArrangement = Arrangement.spacedBy(13.dp),
         ) {
             items(channels, key = { "off-${it.userId}" }) { c ->
-                RailAvatar(c, itemModifier(c)) { onOpen(c.login) }
+                RailAvatar(c, itemModifier(c)) { onOpen(c) }
             }
         }
     }
@@ -244,7 +254,7 @@ private fun Header(
                 }
             }
             val sub = when {
-                focusedOffline != null -> "$focusedOffline · sin conexión"
+                focusedOffline != null -> "$focusedOffline · sin conexión · OK para ver sus videos"
                 loading -> "@$login · actualizando…"
                 else -> "@$login"
             }
@@ -282,10 +292,11 @@ private fun HeaderButton(label: String, onClick: () -> Unit, modifier: Modifier 
 }
 
 @Composable
-private fun LiveCard(c: LiveChannel, loadedAt: Long, modifier: Modifier, onClick: () -> Unit) {
+private fun LiveCard(c: LiveChannel, loadedAt: Long, modifier: Modifier, onLongClick: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Card(
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = modifier.onFocusChanged { focused = it.isFocused },
         shape = CardDefaults.shape(RoundedCornerShape(4.dp)),
         colors = CardDefaults.colors(containerColor = Panel, focusedContainerColor = PanelRaised),

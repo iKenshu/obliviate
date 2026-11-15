@@ -351,29 +351,6 @@ private fun EmptyState() {
     }
 }
 
-@Composable
-private fun LiveTag(text: String, modifier: Modifier = Modifier) {
-    Caps(
-        text, Ink, 12.sp,
-        modifier.background(Signal, RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
-    )
-}
-
-@Composable
-private fun Caps(text: String, color: Color, size: TextUnit, modifier: Modifier = Modifier) {
-    Text(
-        text.uppercase(Locale("es")),
-        modifier,
-        color = color,
-        fontSize = size,
-        fontFamily = Display,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.04.sp * size.value,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
 private fun parseUtc(iso: String): Long? = runCatching {
     SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT)
         .apply { timeZone = TimeZone.getTimeZone("UTC") }

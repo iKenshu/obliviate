@@ -2,12 +2,16 @@ package io.github.ttvclient.app.ui
 
 import android.view.ViewGroup
 import androidx.annotation.OptIn
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -15,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -44,10 +50,11 @@ import io.github.ttvclient.app.image.AnimationBudget
 import io.github.ttvclient.app.perf.PerfSample
 import io.github.ttvclient.app.player.PlayerStats
 import io.github.ttvclient.app.player.PlayerViewModel
+import kotlinx.coroutines.delay
 
 /**
- * Step 2 of the plan: live video with chat beside it.
- * D-pad center / Enter toggles chat; D-pad up toggles the HUD.
+ * Fullscreen live video with no overlay. OK or any arrow brings up the lower third (channel and
+ * EN VIVO mark) for a few seconds; OK also toggles the chat panel. Menu toggles the debug HUD.
  */
 @Composable
 fun PlayerScreen(
@@ -59,7 +66,15 @@ fun PlayerScreen(
     val stats by player.stats.collectAsStateWithLifecycle()
     val messages by chat.messages.collectAsStateWithLifecycle()
     var showChat by rememberSaveable { mutableStateOf(true) }
-    var showHud by rememberSaveable { mutableStateOf(true) }
+    var showHud by rememberSaveable { mutableStateOf(false) }
+    // Bumped on each key press; the lower third shows while the latest bump is fresh.
+    var poke by remember { mutableIntStateOf(1) }
+    var showLowerThird by remember { mutableStateOf(true) }
+    LaunchedEffect(poke) {
+        showLowerThird = true
+        delay(LOWER_THIRD_MS)
+        showLowerThird = false
+    }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
@@ -78,8 +93,9 @@ fun PlayerScreen(
             .onKeyEvent { e ->
                 if (e.type != KeyEventType.KeyUp) return@onKeyEvent false
                 when (e.key) {
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { showChat = !showChat; true }
-                    Key.DirectionUp -> { showHud = !showHud; true }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { showChat = !showChat; poke++; true }
+                    Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight -> { poke++; true }
+                    Key.Menu, Key.Info -> { showHud = !showHud; true }
                     else -> false
                 }
             },
@@ -87,6 +103,11 @@ fun PlayerScreen(
         Box(Modifier.weight(1f).fillMaxHeight()) {
             VideoSurface(player)
             if (showHud) Hud(player.channel, stats, perf, Modifier.align(Alignment.TopStart))
+            // Plain fade on a graphics layer: cheap on low-end TVs, no layout work per frame.
+            val alpha by animateFloatAsState(if (showLowerThird) 1f else 0f, tween(200), label = "lowerThird")
+            if (alpha > 0f) {
+                LowerThird(player.channel, stats.status, Modifier.align(Alignment.BottomStart).graphicsLayer { this.alpha = alpha })
+            }
         }
         if (showChat) {
             ChatPanel(
@@ -95,8 +116,8 @@ fun PlayerScreen(
                 Modifier
                     .width(360.dp)
                     .fillMaxHeight()
-                    .background(Bg)
-                    .padding(start = 8.dp, top = 20.dp, end = 24.dp, bottom = 20.dp), // overscan-safe
+                    .background(Panel)
+                    .padding(start = 8.dp, top = 27.dp, end = 40.dp, bottom = 27.dp), // overscan-safe
             )
         }
     }
@@ -121,6 +142,31 @@ private fun VideoSurface(vm: PlayerViewModel) {
         onRelease = { it.player = null },
         modifier = Modifier.fillMaxSize(),
     )
+}
+
+@Composable
+private fun LowerThird(channel: String, status: String, modifier: Modifier) {
+    Row(
+        modifier.padding(start = 48.dp, bottom = 40.dp).height(IntrinsicSize.Min),
+    ) {
+        Box(Modifier.fillMaxHeight().background(Signal).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Caps("En vivo", Ink, 16.sp)
+        }
+        Column(Modifier.background(Panel).padding(horizontal = 20.dp, vertical = 10.dp)) {
+            Caps(channel, Ink, 30.sp)
+            Text(statusLabel(status), color = Muted, fontSize = 14.sp, maxLines = 1)
+        }
+    }
+}
+
+private const val LOWER_THIRD_MS = 4_000L
+
+private fun statusLabel(status: String): String = when {
+    status.startsWith("playing") -> "Reproduciendo"
+    status.startsWith("buffering") -> "Cargando…"
+    status.startsWith("error") -> "Error de reproducción · reintentando"
+    status.startsWith("ended") -> "La transmisión terminó"
+    else -> "Conectando…"
 }
 
 @Composable

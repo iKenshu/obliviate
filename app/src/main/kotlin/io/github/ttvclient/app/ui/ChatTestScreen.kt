@@ -116,7 +116,7 @@ private fun Header(
 
 @Composable
 internal fun ChatPanel(messages: List<io.github.ttvclient.app.UiMessage>, budget: AnimationBudget, modifier: Modifier) {
-    Box(modifier.background(Panel, RoundedCornerShape(8.dp))) {
+    Box(modifier.background(Panel)) {
         // reverseLayout keeps the newest message pinned to the bottom without scroll calls.
         LazyColumn(
             reverseLayout = true,
@@ -128,7 +128,7 @@ internal fun ChatPanel(messages: List<io.github.ttvclient.app.UiMessage>, budget
             }
         }
         if (messages.isEmpty()) {
-            Text("Waiting for messages…", color = Muted, modifier = Modifier.align(Alignment.Center))
+            Text("Esperando mensajes…", color = Muted, modifier = Modifier.align(Alignment.Center))
         }
     }
 }

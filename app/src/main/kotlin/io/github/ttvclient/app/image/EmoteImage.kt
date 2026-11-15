@@ -182,7 +182,10 @@ private fun AnimatedEmote(request: ImageRequest, widthPx: Int, heightPx: Int, de
     val ctx = LocalPlatformContext.current
     var frames by remember(request) { mutableStateOf<FrameSource?>(null) }
     LaunchedEffect(request) {
-        val image = (ctx.imageLoader.execute(request) as? SuccessResult)?.image ?: return@LaunchedEffect
+        // FrameSource draws on a software canvas, which throws on a HARDWARE bitmap. An "animated"
+        // emote can still decode to a single still frame (a BitmapDrawable), so never allow those.
+        val soft = request.newBuilder().allowHardware(false).build()
+        val image = (ctx.imageLoader.execute(soft) as? SuccessResult)?.image ?: return@LaunchedEffect
         frames = FrameSource(image.asDrawable(ctx.resources), widthPx, heightPx)
     }
     DisposableEffect(frames) {

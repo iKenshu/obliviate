@@ -254,7 +254,7 @@ private fun RailAvatar(c: FollowedChannel, modifier: Modifier, onClick: () -> Un
             focusedContainerColor = PanelRaised,
         ),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(3.dp, Ink), inset = 0.dp, shape = CircleShape),
+            focusedBorder = Border(BorderStroke(3.dp, Focus), inset = 0.dp, shape = CircleShape),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f),
     ) {
@@ -319,7 +319,7 @@ internal fun HeaderButton(label: String, onClick: () -> Unit, modifier: Modifier
         colors = ButtonDefaults.colors(
             containerColor = Panel,
             contentColor = Ink,
-            focusedContainerColor = Ink,
+            focusedContainerColor = Focus,
             focusedContentColor = Bg,
         ),
         scale = ButtonDefaults.scale(focusedScale = 1.05f),
@@ -341,7 +341,7 @@ private fun LiveCard(
         modifier = modifier.onFocusChanged { focused = it.isFocused },
         shape = CardDefaults.shape(shape),
         colors = CardDefaults.colors(containerColor = Panel, focusedContainerColor = PanelRaised),
-        border = CardDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Ink), shape = shape)),
+        border = CardDefaults.border(focusedBorder = Border(BorderStroke(2.dp, Focus), shape = shape)),
         scale = CardDefaults.scale(focusedScale = 1.04f),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {

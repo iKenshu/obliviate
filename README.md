@@ -4,7 +4,7 @@ Cliente de Twitch de terceros para Android TV (Kotlin + Compose for TV), pensado
 
 ## Qué hace hoy
 
-- **Inicio (Siguiendo):** cuadrícula de canales seguidos que están en vivo, "Populares en Twitch" debajo, y una barra izquierda con los canales sin conexión (OK abre sus videos). Tema «Transmisión»: grafito con naranja reservado para EN VIVO.
+- **Inicio (Siguiendo):** cuadrícula de canales seguidos que están en vivo, "Populares en Twitch" debajo, y una barra izquierda con los canales sin conexión (OK abre sus videos). Tema «Transmisión»: ciruela con magenta reservado para EN VIVO.
 - **Búsqueda de canales** desde el botón Buscar del inicio; los resultados se navegan con el D-pad.
 - **Login** con el flujo de código de dispositivo (código + QR, se aprueba en twitch.tv/activate). El video funciona sin cuenta; con cuenta se añade la lista de seguidos.
 - **Reproductor en vivo** (Media3) con latencia objetivo de 5 s, anuncios cosidos omitidos usando una playlist de respaldo, y barra de control reducida.

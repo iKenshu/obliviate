@@ -119,7 +119,7 @@ private fun ControlSlot(c: Control, focused: Boolean, menuIndex: Int?, alignEnd:
 
 @Composable
 private fun ControlButton(c: Control, focused: Boolean) {
-    val bg by animateColorAsState(if (focused) Ink else Color.Transparent, tween(120), label = "bg")
+    val bg by animateColorAsState(if (focused) Focus else Color.Transparent, tween(120), label = "bg")
     val fg by animateColorAsState(
         when { focused -> Bg; !c.enabled -> Color(0x66F2F2EE); else -> Color(0xE6F2F2EE) }, tween(120), label = "fg",
     )
@@ -141,7 +141,7 @@ private fun ControlButton(c: Control, focused: Boolean) {
 private fun LivePill(behindLiveSec: Int, focused: Boolean) {
     val live = behindLiveSec <= 0
     val bg by animateColorAsState(
-        when { focused -> Ink; live -> Color.Transparent; else -> Color(0x26F2F2EE) }, tween(120), label = "pill",
+        when { focused -> Focus; live -> Color.Transparent; else -> Color(0x26F2F2EE) }, tween(120), label = "pill",
     )
     Box {
         Row(

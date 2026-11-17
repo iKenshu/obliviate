@@ -163,7 +163,7 @@ private fun LiveBanner(live: LiveChannel, modifier: Modifier, onClick: () -> Uni
         modifier = modifier.fillMaxWidth().height(120.dp),
         shape = CardDefaults.shape(RoundedCornerShape(4.dp)),
         colors = CardDefaults.colors(containerColor = Panel, focusedContainerColor = PanelRaised),
-        border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, Ink), shape = RoundedCornerShape(4.dp))),
+        border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, Focus), shape = RoundedCornerShape(4.dp))),
         scale = CardDefaults.scale(focusedScale = 1.02f),
     ) {
         Row(Modifier.fillMaxSize()) {
@@ -194,7 +194,7 @@ private fun VideoCard(v: Video, modifier: Modifier, onClick: () -> Unit) {
         modifier = modifier,
         shape = CardDefaults.shape(RoundedCornerShape(4.dp)),
         colors = CardDefaults.colors(containerColor = Panel, focusedContainerColor = PanelRaised),
-        border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, Ink), shape = RoundedCornerShape(4.dp))),
+        border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, Focus), shape = RoundedCornerShape(4.dp))),
         scale = CardDefaults.scale(focusedScale = 1.06f),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
@@ -236,7 +236,7 @@ private fun PlainButton(label: String, onClick: () -> Unit, modifier: Modifier =
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         shape = ButtonDefaults.shape(RoundedCornerShape(4.dp)),
         colors = ButtonDefaults.colors(
-            containerColor = Panel, contentColor = Ink, focusedContainerColor = Ink, focusedContentColor = Bg,
+            containerColor = Panel, contentColor = Ink, focusedContainerColor = Focus, focusedContentColor = Bg,
         ),
     ) { Caps(label, Color.Unspecified, 14.sp) }
 }

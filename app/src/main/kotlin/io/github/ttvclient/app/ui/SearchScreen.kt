@@ -141,7 +141,7 @@ private fun SearchField(value: String, onValue: (String) -> Unit, modifier: Modi
             Box(
                 Modifier.fillMaxWidth()
                     .background(if (focused) PanelRaised else Panel, RoundedCornerShape(4.dp))
-                    .border(BorderStroke(3.dp, if (focused) Ink else Panel), RoundedCornerShape(4.dp))
+                    .border(BorderStroke(3.dp, if (focused) Focus else Panel), RoundedCornerShape(4.dp))
                     .padding(horizontal = 18.dp, vertical = 12.dp),
             ) {
                 if (value.isEmpty()) Text("Nombre del canal", color = Muted, fontSize = 22.sp)
@@ -159,7 +159,7 @@ private fun ResultRow(hit: ChannelHit, modifier: Modifier, onClick: () -> Unit) 
         modifier = modifier.fillMaxWidth(),
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(containerColor = Panel, focusedContainerColor = PanelRaised),
-        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(3.dp, Ink), shape = shape)),
+        border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(3.dp, Focus), shape = shape)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

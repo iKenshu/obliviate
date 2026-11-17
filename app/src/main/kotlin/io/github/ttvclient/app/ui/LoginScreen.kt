@@ -132,7 +132,7 @@ private fun LoginError(message: String, onRetry: () -> Unit) {
             shape = ButtonDefaults.shape(RoundedCornerShape(4.dp)),
             colors = ButtonDefaults.colors(
                 containerColor = Panel, contentColor = Ink,
-                focusedContainerColor = Ink, focusedContentColor = Bg,
+                focusedContainerColor = Focus, focusedContentColor = Bg,
             ),
         ) { Caps("Reintentar", Color.Unspecified, 16.sp) }
     }

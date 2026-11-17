@@ -17,15 +17,17 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.DeviceFontFamilyName
 import androidx.compose.ui.text.font.Font
 
-// «Transmisión»: graphite broadcast palette. The orange signal is reserved for EN VIVO.
-internal val Bg = Color(0xFF111216)
-internal val Panel = Color(0xFF1C1E25)
-internal val PanelRaised = Color(0xFF262932)
+// «Transmisión»: plum broadcast palette. The magenta signal is reserved for EN VIVO.
+internal val Bg = Color(0xFF0F0E17)
+internal val Panel = Color(0xFF191726)
+internal val PanelRaised = Color(0xFF25223A)
 /** Chat column beside the video: near-black so it recedes next to the letterboxed picture. */
-internal val ChatBg = Color(0xFF0C0D10)
+internal val ChatBg = Color(0xFF0A0910)
 internal val Ink = Color(0xFFF2F2EE)
-internal val Muted = Color(0xFF9A9CA6)
-internal val Signal = Color(0xFFFF5A1F)
+internal val Muted = Color(0xFF9D9AB3)
+internal val Signal = Color(0xFFFF4D8D)
+/** Focus ring and focused-control fill: lavender, distinct from the LIVE magenta. */
+internal val Focus = Color(0xFFB8A8FF)
 
 /**
  * Condensed caps for headings, tags and the lower third. Uses the system's condensed sans until

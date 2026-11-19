@@ -16,7 +16,10 @@ import io.github.ttvclient.api.TwitchSession
 import io.github.ttvclient.app.auth.PrefsTokenStore
 import io.github.ttvclient.chat.TwitchChatClient
 import io.github.ttvclient.chat.VodChatClient
+import io.github.ttvclient.emotes.BadgeImage
+import io.github.ttvclient.emotes.BadgeRepository
 import io.github.ttvclient.emotes.EmoteRepository
+import io.github.ttvclient.emotes.providers.UserBadgeClient
 import okhttp3.Cache
 import io.github.ttvclient.app.image.LinkPreviews
 import okhttp3.OkHttpClient
@@ -37,6 +40,11 @@ class TtvApp : Application(), SingletonImageLoader.Factory {
     val chatClient: TwitchChatClient by lazy { TwitchChatClient(http) }
     val vodChat: VodChatClient by lazy { VodChatClient(http) }
     val emoteRepository: EmoteRepository by lazy { EmoteRepository(http) }
+    val badgeRepository: BadgeRepository by lazy {
+        BadgeRepository(UserBadgeClient(http)) { id ->
+            helix.chatBadges(id).map { BadgeImage(it.key, it.title, it.urls) }
+        }
+    }
     val linkPreviews: LinkPreviews by lazy { LinkPreviews(http) }
 
     val twitchId: TwitchIdClient by lazy { TwitchIdClient(http, BuildConfig.TWITCH_CLIENT_ID) }

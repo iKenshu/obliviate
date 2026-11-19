@@ -146,20 +146,20 @@ class MainActivity : ComponentActivity() {
             val replay = VodChatReplay(ref.login, ref.userId, fetch = { offset ->
                 app.vodChat.page(d.video.id, offset, ref.login, ref.userId)
             })
-            ChatViewModel(ref.login, replay.events(player.positionMs), app.emoteRepository)
+            ChatViewModel(ref.login, replay.events(player.positionMs), app.emoteRepository, app.badgeRepository)
         }
         VodPlayerScreen(player, chat, ref.displayName, chatBudget)
     }
 
     @Composable
     private fun PlayerDestination(app: TtvApp, d: Dest.Player, maxHeight: Int) {
-        val vm = viewModel { ChatViewModel(d.channel, app.chatClient.connect(d.channel), app.emoteRepository) }
+        val vm = viewModel { ChatViewModel(d.channel, app.chatClient.connect(d.channel), app.emoteRepository, app.badgeRepository) }
         val player = if (d.chatOnly) null else viewModel { PlayerViewModel(app, app.http, d.channel, maxHeight) }
         val monitor = remember {
             PerfMonitor {
                 val p = player?.stats?.value
                 "msgs_per_s=${vm.messagesPerSecond.value};anim=${chatBudget.active}+${gridBudget.active}" +
-                    (p?.let { ";video=${it.video.replace(',', '+')};dropped=${it.droppedFrames};buffer_ms=${it.bufferMs};live_offset_ms=${it.liveOffsetMs};rebuffers=${it.rebuffers};ad_break=${it.adBreak};ad_on_backup=${it.adOnBackup};ad_segments_replaced=${it.adSegmentsReplaced};ad_segments_removed=${it.adSegmentsRemoved}" } ?: "")
+                    (p?.let { ";video=${it.video.replace(',', '+')};dropped=${it.droppedFrames};buffer_ms=${it.bufferMs};live_offset_ms=${it.liveOffsetMs};rebuffers=${it.rebuffers};ad_break=${it.adBreak};ad_on_backup=${it.adOnBackup};ad_segments_replaced=${it.adSegmentsReplaced};ad_segments_removed=${it.adSegmentsRemoved};tail_regress=${it.tailRegressions}" } ?: "")
             }
         }
         LaunchedEffect(monitor) { monitor.start(this) }

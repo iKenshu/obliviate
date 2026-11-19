@@ -67,6 +67,9 @@ data class Video(
     }
 }
 
+/** One chat badge image. [urls] are 1x, 2x and 4x (18, 36 and 72 px). */
+data class ChatBadge(val key: String, val title: String, val urls: List<String>)
+
 /** Followed channels split for the TV: live ones (most viewers first), then the rest A–Z. */
 data class Following(val live: List<LiveChannel>, val offline: List<FollowedChannel>)
 
@@ -143,6 +146,26 @@ class HelixClient(
     suspend fun liveStream(userId: String): LiveChannel? = session.authorized { account ->
         val url = "$baseUrl/streams".toHttpUrl().newBuilder().addQueryParameter("user_id", userId).build()
         get(account, url.toString()).objects("data").firstOrNull()?.toLive()
+    }
+
+    /**
+     * Chat badge images: the global set, or [broadcasterId]'s channel set (subscriber months, bits,
+     * custom names). Keys are `setId/version`, as in the IRC `badges` tag. Needs no extra scope.
+     */
+    suspend fun chatBadges(broadcasterId: String? = null): List<ChatBadge> = session.authorized { account ->
+        val url = if (broadcasterId == null) "$baseUrl/chat/badges/global"
+        else "$baseUrl/chat/badges".toHttpUrl().newBuilder().addQueryParameter("broadcaster_id", broadcasterId).build().toString()
+        get(account, url).objects("data").flatMap { set ->
+            val setId = set.req("set_id")
+            set.objects("versions").mapNotNull { v ->
+                val one = v.str("image_url_1x") ?: return@mapNotNull null
+                ChatBadge(
+                    key = "$setId/${v.req("id")}",
+                    title = v.str("title").orEmpty(),
+                    urls = listOf(one, v.str("image_url_2x") ?: one, v.str("image_url_4x") ?: v.str("image_url_2x") ?: one),
+                )
+            }
+        }
     }
 
     private suspend fun profileImages(account: Account, ids: List<String>): Map<String, String> =

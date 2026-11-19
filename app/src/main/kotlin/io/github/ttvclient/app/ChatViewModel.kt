@@ -7,6 +7,9 @@ import io.github.ttvclient.chat.ChatEvent
 import io.github.ttvclient.chat.ChatLinks
 import io.github.ttvclient.chat.ChatMessage
 import io.github.ttvclient.chat.TwitchChatClient
+import io.github.ttvclient.emotes.BadgeMap
+import io.github.ttvclient.emotes.BadgeRepository
+import io.github.ttvclient.emotes.Emote
 import io.github.ttvclient.emotes.EmoteMap
 import io.github.ttvclient.emotes.EmoteRepository
 import io.github.ttvclient.emotes.MessageTokenizer
@@ -27,6 +30,8 @@ data class UiMessage(
     val id: String,
     val userId: String?,
     val name: String,
+    /** Badges drawn before the name, in Twitch's order. */
+    val badges: List<Emote> = emptyList(),
     /** ARGB, already adjusted to be readable on a dark background. */
     val nameColor: Int,
     val isAction: Boolean,
@@ -47,6 +52,7 @@ class ChatViewModel(
     val channel: String,
     private val events: Flow<ChatEvent>,
     private val emotes: EmoteRepository,
+    private val badges: BadgeRepository,
 ) : ViewModel() {
 
     private val _messages = MutableStateFlow<List<UiMessage>>(emptyList())
@@ -68,6 +74,7 @@ class ChatViewModel(
 
     init {
         viewModelScope.launch(Dispatchers.IO) { emotes.loadGlobal() }
+        viewModelScope.launch(Dispatchers.IO) { badges.loadGlobal() }
         viewModelScope.launch(Dispatchers.Default) { collectChat() }
         viewModelScope.launch(Dispatchers.Default) { flushLoop() }
         viewModelScope.launch {
@@ -88,12 +95,14 @@ class ChatViewModel(
                 is ChatEvent.RoomState -> if (ev.roomId != loadedRoom) {
                     loadedRoom = ev.roomId
                     viewModelScope.launch(Dispatchers.IO) { emotes.loadChannel(ev.roomId) }
+                    viewModelScope.launch(Dispatchers.IO) { badges.loadChannel(ev.roomId) }
                 }
                 is ChatEvent.Message -> {
                     counter.incrementAndGet()
+                    viewModelScope.launch(Dispatchers.IO) { badges.lookupSevenTv(ev.message.userId) }
                     if (ChatHighlights.isGroupedGift(ev.message)) return@collect
                     // Tokenize off the main thread, once, at arrival.
-                    val ui = ev.message.toUi(emotes.map.value)
+                    val ui = ev.message.toUi(emotes.map.value, badges.map.value)
                     // An event we can't describe and that carries no text would be an empty line.
                     if (ui.segments.isNotEmpty() || ui.gifUrls.isNotEmpty() || ui.highlight != null) incoming += ui
                 }
@@ -129,7 +138,7 @@ class ChatViewModel(
         }
     }
 
-    private fun ChatMessage.toUi(map: EmoteMap): UiMessage {
+    private fun ChatMessage.toUi(map: EmoteMap, badgeMap: BadgeMap): UiMessage {
         // Hide the "[Foo GIF by Bar]" placeholder. Blanking with spaces keeps emote indices valid.
         val shown = if (gifs.isEmpty()) text else {
             val chars = text.toCharArray()
@@ -140,6 +149,7 @@ class ChatViewModel(
             id = id,
             userId = userId,
             name = displayName,
+            badges = (badgeMap.resolve(this.badges.map { "${it.setId}/${it.version}" }) + this@ChatViewModel.badges.extraFor(userId)).map { it.asEmote },
             nameColor = NameColors.readable(color, login),
             isAction = isAction,
             segments = MessageTokenizer.tokenize(shown, twitchEmotes, map).trimBlankText(),

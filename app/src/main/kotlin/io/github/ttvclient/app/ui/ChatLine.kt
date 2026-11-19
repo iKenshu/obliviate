@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
@@ -107,7 +108,8 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
         return
     }
     val hasBody = message.segments.isNotEmpty()
-    Column(if (highlight != null) modifier.highlighted(Color(highlight.accent)) else modifier) {
+    // Highlights span the whole chat width, not just the text, so every event band lines up.
+    Column(if (highlight != null) modifier.fillMaxWidth().highlighted(Color(highlight.accent)) else modifier) {
         if (highlight != null) {
             val labelStyle = remember(highlight.accent, scale) {
                 TextStyle(

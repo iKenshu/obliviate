@@ -27,6 +27,8 @@ import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.media3.exoplayer.upstream.ParsingLoadable
 import android.util.Log
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import io.github.ttvclient.app.BuildConfig
 import io.github.ttvclient.stream.AdPlaylistFilter
 import io.github.ttvclient.stream.LowLatencyPlaylist
@@ -193,6 +195,32 @@ class PlayerViewModel(
                 failures++
             }
         })
+        if (BuildConfig.DEBUG) player.addAnalyticsListener(object : AnalyticsListener {
+            // Debug-only: why does playback sometimes freeze after an ad break?
+            private fun tag(t: AnalyticsListener.EventTime) = "pos=${t.currentPlaybackPositionMs} buf=${t.totalBufferedDurationMs}"
+            override fun onPlaybackStateChanged(t: AnalyticsListener.EventTime, state: Int) { Log.w("PlayerDump", "state=${stateName(state)} ${tag(t)}") }
+            override fun onIsPlayingChanged(t: AnalyticsListener.EventTime, isPlaying: Boolean) { Log.w("PlayerDump", "isPlaying=$isPlaying ${tag(t)}") }
+            override fun onPlayerError(t: AnalyticsListener.EventTime, error: PlaybackException) { Log.w("PlayerDump", "ERROR ${error.errorCodeName} ${tag(t)}", error) }
+            override fun onPositionDiscontinuity(t: AnalyticsListener.EventTime, old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                Log.w("PlayerDump", "discontinuity reason=$reason ${old.positionMs}->${new.positionMs} period ${old.periodUid != null}->${new.periodUid != null}")
+            }
+            override fun onLoadError(t: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData, error: java.io.IOException, wasCanceled: Boolean) {
+                Log.w("PlayerDump", "LOAD ERROR ${loadEventInfo.uri.lastPathSegment} canceled=$wasCanceled", error)
+            }
+            override fun onDownstreamFormatChanged(t: AnalyticsListener.EventTime, mediaLoadData: MediaLoadData) {
+                if (mediaLoadData.trackType == C.TRACK_TYPE_VIDEO) Log.w("PlayerDump", "format ${mediaLoadData.trackFormat?.describe()} ${tag(t)}")
+            }
+            override fun onVideoCodecError(t: AnalyticsListener.EventTime, e: Exception) { Log.w("PlayerDump", "VIDEO CODEC ERROR", e) }
+        })
+        if (BuildConfig.DEBUG) viewModelScope.launch {
+            // Every 5 s: where playback is, so a freeze shows as a position that stops moving.
+            while (true) {
+                delay(5_000)
+                Log.w("PlayerDump", "tick state=${stateName(player.playbackState)} playWhenReady=${player.playWhenReady} loading=${player.isLoading} " +
+                    "pos=${player.currentPosition} buffered=${player.bufferedPosition} offset=${player.currentLiveOffset} " +
+                    "ad(in=${ads.inAdBreak} backup=${ads.onBackup} replaced=${ads.replacedSegments} removed=${ads.removedSegments})")
+            }
+        }
         player.addAnalyticsListener(object : AnalyticsListener {
             override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
                 update { it.copy(droppedFrames = it.droppedFrames + droppedFrames) }
@@ -326,6 +354,7 @@ private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) :
     private var prevOut: String? = null
     private var prevEnd = Long.MIN_VALUE
     private var dumpedAds = 0
+    private var lastAdAt = 0L
 
     private fun wrap(parser: ParsingLoadable.Parser<HlsPlaylist>) = ParsingLoadable.Parser { uri, input ->
         val raw = input.readBytes().decodeToString()
@@ -333,6 +362,10 @@ private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) :
         if (BuildConfig.DEBUG) {
             dumpIfShrunk(raw, text)
             if (ads.inAdBreak && dumpedAds++ < 3) Log.w("PlaylistDump", "AD IN:\n${summary(raw)}\nAD OUT:\n${summary(text)}")
+            // One compact line per refresh during and for 3 min after an ad break.
+            val now = System.currentTimeMillis()
+            if (ads.inAdBreak || ads.onBackup) lastAdAt = now
+            if (now - lastAdAt < 180_000) Log.w("PlaylistDump", "refresh ${compact(raw)} => ${compact(text)} ad(in=${ads.inAdBreak} backup=${ads.onBackup})")
         }
         parser.parse(uri, text.byteInputStream())
     }
@@ -351,6 +384,18 @@ private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) :
             Log.w("PlaylistDump", "NOW OUT:\n${summary(out)}")
         }
         prevIn = raw; prevOut = out; prevEnd = end
+    }
+
+    /** seq, segment count, where discontinuities sit, and the first and last stamps. */
+    private fun compact(text: String): String {
+        val lines = text.lines()
+        val seq = lines.firstOrNull { it.startsWith("#EXT-X-MEDIA-SEQUENCE:") }?.substringAfter(':')
+        val dseq = lines.firstOrNull { it.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE:") }?.substringAfter(':')
+        var n = 0; val disc = mutableListOf<Int>()
+        for (l in lines) when { l == "#EXT-X-DISCONTINUITY" -> disc += n; l.isNotBlank() && !l.startsWith("#") -> n++ }
+        val pdt = lines.filter { it.startsWith("#EXT-X-PROGRAM-DATE-TIME:") }.map { it.substringAfter(':').substringAfter('T').removeSuffix("Z") }
+        val ads = lines.count { it.contains("Amazon|") || it.startsWith("#EXTINF") && !it.contains(",live") && !it.endsWith(",") }
+        return "seq=$seq dseq=$dseq n=$n disc@$disc pdt=${pdt.firstOrNull()}..${pdt.lastOrNull()} adInf=$ads"
     }
 
     /** One short line per playlist line, with URLs cut to their tail. */

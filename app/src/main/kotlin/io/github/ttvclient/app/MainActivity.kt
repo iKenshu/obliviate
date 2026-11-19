@@ -33,6 +33,7 @@ import io.github.ttvclient.app.following.FollowingViewModel
 import io.github.ttvclient.app.image.AnimationBudget
 import io.github.ttvclient.app.image.EmoteClock
 import io.github.ttvclient.app.perf.PerfMonitor
+import io.github.ttvclient.app.player.FocusPreview
 import io.github.ttvclient.app.player.PlayerViewModel
 import io.github.ttvclient.app.ui.ChatTestScreen
 import io.github.ttvclient.app.ui.FollowingScreen
@@ -104,8 +105,11 @@ class MainActivity : ComponentActivity() {
                     Dest.Following -> {
                         // Activity scope: the list, scroll and focus survive a trip to the player.
                         val vm = viewModel { FollowingViewModel(app.helix, app.session) }
+                        val preview = remember { FocusPreview(app, app.http) }
+                        DisposableEffect(preview) { onDispose { preview.release() } }
                         FollowingScreen(
                             vm,
+                            preview,
                             account?.login.orEmpty(),
                             onOpen = { dest = Dest.Player(it, back = Dest.Following) },
                             onChannel = { dest = Dest.Channel(it) },

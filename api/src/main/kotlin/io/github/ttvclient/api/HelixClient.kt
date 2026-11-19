@@ -168,6 +168,11 @@ class HelixClient(
         }
     }
 
+    /** Profile picture of the signed-in account, or null if Twitch has none. */
+    suspend fun myAvatar(): String? = session.authorized { account ->
+        profileImages(account, listOf(account.userId))[account.userId]
+    }
+
     private suspend fun profileImages(account: Account, ids: List<String>): Map<String, String> =
         ids.chunked(100).flatMap { chunk ->
             val url = "$baseUrl/users".toHttpUrl().newBuilder().apply { chunk.forEach { addQueryParameter("id", it) } }.build()

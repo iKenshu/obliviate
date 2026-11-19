@@ -233,6 +233,20 @@ internal fun VideoSurface(exo: ExoPlayer) {
     )
 }
 
+/** Cropped, TextureView-backed video for the home previews (see preview_player_view.xml). */
+@OptIn(UnstableApi::class)
+@Composable
+internal fun PreviewSurface(exo: ExoPlayer) {
+    AndroidView(
+        factory = { ctx ->
+            (android.view.LayoutInflater.from(ctx).inflate(io.github.ttvclient.app.R.layout.preview_player_view, null) as PlayerView)
+                .apply { player = exo }
+        },
+        onRelease = { it.player = null },
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
 private const val CONTROLS_IDLE_MS = 5_000L
 
 /** Null while playing: the bar only speaks up when something needs explaining. */

@@ -26,6 +26,8 @@ data class FollowingUi(
     val loadedAt: Long = 0,
     /** Most watched streams on Twitch, minus followed ones; shown below the followed live cards. */
     val popular: List<LiveChannel> = emptyList(),
+    /** Profile picture of the signed-in account; fetched once and kept across refreshes. */
+    val avatar: String? = null,
 )
 
 /**
@@ -74,6 +76,7 @@ class FollowingViewModel(private val helix: HelixClient, private val session: Tw
     private suspend fun load() {
         _ui.update { it.copy(loading = true, error = null) }
         try {
+            val avatar = _ui.value.avatar ?: runCatching { helix.myAvatar() }.getOrNull()
             val (following, top) = coroutineScope {
                 // Popular is extra: if it fails the followed list still shows.
                 val top = async { runCatching { helix.topStreams() }.getOrDefault(emptyList()) }
@@ -82,7 +85,7 @@ class FollowingViewModel(private val helix: HelixClient, private val session: Tw
             val followedLive = following.live.mapTo(HashSet()) { it.userId }
             _ui.value = FollowingUi(
                 loading = false, following = following, loadedAt = System.currentTimeMillis(),
-                popular = top.filter { it.userId !in followedLive },
+                popular = top.filter { it.userId !in followedLive }, avatar = avatar,
             )
         } catch (e: CancellationException) {
             throw e

@@ -216,6 +216,22 @@ class AdPlaylistFilterTest {
         assertTrue("dates are kept for the player", out.contains(at(30)))
     }
 
+    @Test fun backupStampedAFractionOfASecondApartStillReplacesTheAd() {
+        // Seen on the TV: main stamps at .578, the backup's grid at .346.
+        fun off(sec: Int) = "#EXT-X-PROGRAM-DATE-TIME:2026-11-15T17:49:%02d.346Z".format(sec)
+        fun backupLive(sec: Int) = listOf(off(sec), "#EXTINF:2.000,live", "https://backup.example/live-$sec.ts")
+        fun mainAd(sec: Int) = listOf(
+            "#EXT-X-DATERANGE:ID=\"stitched-ad-1\",CLASS=\"twitch-stitched-ad\",START-DATE=\"2026-11-15T17:49:28.578Z\"",
+            "#EXT-X-PROGRAM-DATE-TIME:2026-11-15T17:49:%02d.578Z".format(sec), "#EXTINF:2.000,Amazon|2474283100495.0", "https://edge.example/ad-$sec.ts",
+        )
+        val backup = playlist(2091, backupLive(28), backupLive(30), backupLive(32), prefetch = null)
+        val f = AdPlaylistFilter { backup }
+        val out = f.filter(playlist(0, mainAd(30), mainAd(32)))
+        assertEquals(listOf("https://backup.example/live-30.ts", "https://backup.example/live-32.ts"), out.uris())
+        assertEquals(2, f.replacedSegments)
+        assertEquals(0, f.removedSegments)
+    }
+
     @Test fun prerollAheadOfTheBackupWaitsThenFills() {
         var backup = playlist(2091, datedLive(28, "backup"), datedLive(30, "backup"), prefetch = null)
         val f = AdPlaylistFilter { backup }

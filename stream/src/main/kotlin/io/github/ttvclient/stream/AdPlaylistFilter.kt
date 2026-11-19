@@ -1,6 +1,7 @@
 package io.github.ttvclient.stream
 
 import java.time.Instant
+import kotlin.math.abs
 
 /**
  * Replaces or removes Twitch's server-side stitched ads in media playlists.
@@ -111,7 +112,7 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
             backup?.mediaPlaylist()?.let { b -> runCatching { parse(b).segments }.getOrNull() }
         } else null
         val backupLive = backupSegments.orEmpty().filterNot { it.isAd }
-        val backupByTime = backupLive.filter { it.time != null }.associateBy { it.time }
+        val backupTimed = backupLive.filter { it.time != null }
         val backupBySeq = backupLive.associateBy { it.seq }
         val backupLastTime = backupSegments?.lastOrNull()?.time
         val backupLastSeq = backupSegments?.lastOrNull()?.seq
@@ -125,7 +126,7 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
             if (kind == null) {
                 val swap = when {
                     !s.isAd -> null
-                    s.time != null -> backupByTime[s.time]
+                    s.time != null -> nearestByTime(backupTimed, s.time)
                     else -> backupBySeq[s.seq]
                 }
                 val backupBehind = if (s.time != null) {
@@ -201,6 +202,14 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
     }
 
     /**
+     * The backup segment stamped closest to [time], within [TIME_TOLERANCE_MS]. Both playlists use the
+     * same 2 s grid, but the stamps can sit a fraction of a second apart (seen live: `.578` against
+     * `.346`), so an exact match never finds the segment an ad replaced.
+     */
+    private fun nearestByTime(candidates: List<Segment>, time: Long): Segment? =
+        candidates.minByOrNull { abs(it.time!! - time) }?.takeIf { abs(it.time!! - time) <= TIME_TOLERANCE_MS }
+
+    /**
      * Forget segments that left the window, keeping their counts. A jump past segments we never
      * saw (long pause, reconnect) counts them as live video.
      */
@@ -271,6 +280,8 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
     }
 
     private companion object {
+        /** Half a 2 s segment: closer than this, a backup segment is the one an ad replaced. */
+        const val TIME_TOLERANCE_MS = 1_000L
         const val EXTINF = "#EXTINF:"
         const val PREFETCH = "#EXT-X-TWITCH-PREFETCH:"
         const val MEDIA_SEQUENCE = "#EXT-X-MEDIA-SEQUENCE:"

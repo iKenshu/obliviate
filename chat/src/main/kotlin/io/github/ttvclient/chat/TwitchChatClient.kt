@@ -1,5 +1,6 @@
 package io.github.ttvclient.chat
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
@@ -7,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -36,10 +38,18 @@ sealed interface ChatEvent {
 class TwitchChatClient(
     private val http: OkHttpClient,
     private val url: String = DEFAULT_URL,
+    /** Optional backlog shown once when the channel opens (see [RecentMessages]). */
+    private val history: (suspend (channel: String) -> List<ChatMessage>)? = null,
 ) {
     fun connect(channel: String): Flow<ChatEvent> = channelFlow {
         val chan = channel.lowercase().removePrefix("#")
         var attempt = 0
+        send(ChatEvent.Connecting)
+        // Best effort and bounded: a slow or failing history service must not delay live chat.
+        history?.let { load ->
+            val old = try { withTimeoutOrNull(HISTORY_TIMEOUT_MS) { load(chan) } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            old?.forEach { send(ChatEvent.Message(it)) }
+        }
         while (true) {
             send(ChatEvent.Connecting)
             var reason = "closed"
@@ -119,6 +129,7 @@ class TwitchChatClient(
 
     companion object {
         const val DEFAULT_URL = "wss://irc-ws.chat.twitch.tv:443"
+        private const val HISTORY_TIMEOUT_MS = 4_000L
 
         internal fun backoffMs(attempt: Int): Long =
             (1_000L shl attempt.coerceAtMost(5)).coerceAtMost(30_000L) + Random.nextLong(0, 500)

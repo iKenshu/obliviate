@@ -30,7 +30,13 @@ import okhttp3.OkHttpClient
  * low-latency tricks: it is a few seconds of picture, muted, and is dropped as soon as focus moves.
  */
 @OptIn(UnstableApi::class)
-class FocusPreview(context: Context, http: OkHttpClient, private val maxHeight: Int = 480) {
+class FocusPreview(
+    context: Context,
+    http: OkHttpClient,
+    private val maxHeight: Int = 480,
+    /** Stop by itself after this long; null keeps playing (the picture-in-picture window) and retries on errors. */
+    private val maxPlayMs: Long? = MAX_PLAY_MS,
+) {
     private val streams = TwitchStreamClient(http)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
@@ -61,6 +67,16 @@ class FocusPreview(context: Context, http: OkHttpClient, private val maxHeight: 
     init {
         player.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() { if (channel != null) showing = true }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // A long-lived window outlasts tokens and edge rotations: resolve again shortly.
+                val c = channel ?: return
+                if (maxPlayMs != null) return
+                scope.launch {
+                    delay(RETRY_MS)
+                    if (channel == c) { channel = null; play(c) }
+                }
+            }
         })
     }
 
@@ -74,8 +90,10 @@ class FocusPreview(context: Context, http: OkHttpClient, private val maxHeight: 
                 player.setMediaItem(MediaItem.Builder().setUri(stream.masterUrl).setMimeType(MimeTypes.APPLICATION_M3U8).build())
                 player.prepare()
                 // A preview is a peek, not a viewing: after a while the card goes back to its still.
-                delay(MAX_PLAY_MS)
-                stop(login)
+                if (maxPlayMs != null) {
+                    delay(maxPlayMs)
+                    stop(login)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -97,6 +115,7 @@ class FocusPreview(context: Context, http: OkHttpClient, private val maxHeight: 
 
     private companion object {
         const val MAX_PLAY_MS = 15_000L
+        const val RETRY_MS = 3_000L
     }
 
     fun release() {

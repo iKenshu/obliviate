@@ -126,7 +126,7 @@ fun SearchScreen(
 }
 
 @Composable
-private fun SearchField(value: String, onValue: (String) -> Unit, modifier: Modifier) {
+internal fun SearchField(value: String, onValue: (String) -> Unit, modifier: Modifier, placeholder: String = "Nombre del canal") {
     var focused by remember { mutableStateOf(false) }
     BasicTextField(
         value = value,
@@ -144,7 +144,7 @@ private fun SearchField(value: String, onValue: (String) -> Unit, modifier: Modi
                     .border(BorderStroke(3.dp, if (focused) Focus else Panel), RoundedCornerShape(4.dp))
                     .padding(horizontal = 18.dp, vertical = 12.dp),
             ) {
-                if (value.isEmpty()) Text("Nombre del canal", color = Muted, fontSize = 22.sp)
+                if (value.isEmpty()) Text(placeholder, color = Muted, fontSize = 22.sp)
                 inner()
             }
         },

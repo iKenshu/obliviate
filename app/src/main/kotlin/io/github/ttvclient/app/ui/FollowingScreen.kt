@@ -78,7 +78,7 @@ import java.util.TimeZone
 private const val PREVIEW_DELAY_MS = 1_200L
 private val LEAD_HEIGHT = 360.dp
 
-private enum class CardSize { Regular, Lead, Compact }
+internal enum class CardSize { Regular, Lead, Compact }
 
 private val Grayscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
@@ -96,6 +96,7 @@ fun FollowingScreen(
     onOpen: (String) -> Unit,
     onChannel: (ChannelRef) -> Unit,
     onSearch: () -> Unit,
+    onCategories: () -> Unit,
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     LifecycleStartEffect(vm) {
@@ -160,6 +161,7 @@ fun FollowingScreen(
                 focusedOffline = railFocused,
                 onAccount = { accountOpen = true },
                 onSearch = onSearch,
+                onCategories = onCategories,
                 accountFocus = accountFocus,
             )
             Spacer(Modifier.height(20.dp))
@@ -310,6 +312,7 @@ private fun Header(
     focusedOffline: String?,
     onAccount: () -> Unit,
     onSearch: () -> Unit,
+    onCategories: () -> Unit,
     accountFocus: FocusRequester,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -335,6 +338,8 @@ private fun Header(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        HeaderButton("Categorías", onCategories)
+        Spacer(Modifier.width(12.dp))
         HeaderButton("Buscar", onSearch)
         Spacer(Modifier.width(12.dp))
         AccountAvatar(login, avatar, onAccount, Modifier.focusRequester(accountFocus))
@@ -388,7 +393,7 @@ internal fun HeaderButton(label: String, onClick: () -> Unit, modifier: Modifier
 }
 
 @Composable
-private fun LiveCard(
+internal fun LiveCard(
     c: LiveChannel, loadedAt: Long, preview: FocusPreview, modifier: Modifier, showTag: Boolean,
     size: CardSize = CardSize.Regular, onLongClick: () -> Unit, onClick: () -> Unit,
 ) {

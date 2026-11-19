@@ -161,8 +161,35 @@ class PlayerViewModel(
 
     /** Jump to the live edge and play, e.g. after a pause or a long rebuffer. */
     fun goLive() {
-        player.seekToDefaultPosition()
+        seekToLiveEdge()
         player.playWhenReady = true
+        // One seek can miss: the target segment may not have arrived yet (playback stalls and
+        // ExoPlayer raises its target offset), or the playlist moved while seeking. Check the
+        // result, seek again once, and as a last resort restart the stream, which starts at the edge.
+        goLiveJob?.cancel()
+        goLiveJob = viewModelScope.launch {
+            repeat(2) { attempt ->
+                delay(GO_LIVE_CHECK_MS)
+                val offset = player.currentLiveOffset
+                if (offset == C.TIME_UNSET || offset <= GO_LIVE_OFFSET_MS + GO_LIVE_SLACK_MS) return@launch
+                if (attempt == 0) seekToLiveEdge() else load(retryDelayMs = 0)
+            }
+        }
+    }
+
+    private var goLiveJob: Job? = null
+
+    /**
+     * Lands [GO_LIVE_OFFSET_MS] behind the newest segment. `seekToDefaultPosition` would land at
+     * the 2 s default target; the window end already includes the prefetch segments, so 1.5 s
+     * still falls inside a finished segment and the next one streams in as it is encoded.
+     */
+    private fun seekToLiveEdge() {
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) return player.seekToDefaultPosition()
+        val window = timeline.getWindow(player.currentMediaItemIndex, Timeline.Window())
+        if (window.durationMs == C.TIME_UNSET) return player.seekToDefaultPosition()
+        player.seekTo(player.currentMediaItemIndex, (window.durationMs - GO_LIVE_OFFSET_MS).coerceAtLeast(0))
     }
 
     private val _stats = MutableStateFlow(PlayerStats())
@@ -242,6 +269,7 @@ class PlayerViewModel(
         viewModelScope.launch {
             var wasInBreak = false
             var catchUpUntil = 0L
+            var behindSince = 0L
             while (true) {
                 delay(1_000)
                 // An ad break buffers far more video than usual, so playback comes out of it 15 s or
@@ -256,9 +284,20 @@ class PlayerViewModel(
                     if (offset != C.TIME_UNSET && offset > CATCH_UP_THRESHOLD_MS) {
                         catchUpUntil = 0
                         if (BuildConfig.DEBUG) Log.w("PlayerDump", "catch up: live offset ${offset}ms after the ad break, seeking to live")
-                        player.seekToDefaultPosition()
+                        seekToLiveEdge()
                     }
                 }
+                // Speeding up (1.08x) takes minutes to recover a long delay. Past a threshold, skip
+                // ahead instead: the stretch in between is dropped, like Twitch's own player does.
+                val behind = player.currentLiveOffset
+                if (!inBreak && player.playWhenReady && behind != C.TIME_UNSET && behind > AUTO_SKIP_THRESHOLD_MS) {
+                    if (behindSince == 0L) behindSince = now
+                    if (now - behindSince > AUTO_SKIP_AFTER_MS) {
+                        behindSince = 0
+                        if (BuildConfig.DEBUG) Log.w("PlayerDump", "auto skip: live offset ${behind}ms, seeking to live")
+                        seekToLiveEdge()
+                    }
+                } else behindSince = 0
                 // The banner follows what is on screen: the player runs 5-18 s behind the newest
                 // segment, so ads.inAdBreak would show it that much early and hide it that much early.
                 val playing = ads.adAt(playingTimeMs() ?: Long.MIN_VALUE)
@@ -347,7 +386,21 @@ class PlayerViewModel(
     }
 
     companion object {
-        const val TARGET_LIVE_OFFSET_MS = 2_000L
+        const val TARGET_LIVE_OFFSET_MS = 1_500L
+
+        /** Where "Ir al vivo" lands, behind the newest (prefetch) segment. */
+        private const val GO_LIVE_OFFSET_MS = 1_500L
+
+        /** "Ir al vivo" is verified this long after the seek; more than the slack behind means it missed. */
+        private const val GO_LIVE_CHECK_MS = 2_500L
+        private const val GO_LIVE_SLACK_MS = 1_500L
+
+        /** The control bar offers "Ir al vivo" once playback is this far behind the target. */
+        const val SHOW_BEHIND_MS = 1_000L
+
+        /** Behind live by more than this for [AUTO_SKIP_AFTER_MS]: skip to live instead of catching up. */
+        private const val AUTO_SKIP_THRESHOLD_MS = 10_000L
+        private const val AUTO_SKIP_AFTER_MS = 3_000L
 
         /** After an ad break, seek to live when playback is more than this far behind. */
         private const val CATCH_UP_THRESHOLD_MS = 12_000L

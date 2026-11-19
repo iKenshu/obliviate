@@ -1,0 +1,68 @@
+package io.github.ttvclient.chat
+
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ChannelActivityTest {
+    private fun msg(topic: String, inner: String) =
+        """{"type":"MESSAGE","data":{"topic":"$topic","message":${JsonPrimitive(inner)}}}"""
+
+    private fun poll(type: String, status: String, a: Int = 3, b: Int = 7) = msg(
+        "polls.1",
+        """{"type":"$type","data":{"poll":{"poll_id":"p1","title":"¿Jugamos?","status":"$status","started_at":"2026-01-01T00:00:00Z","duration_seconds":60,
+        "choices":[{"choice_id":"a","title":"Sí","votes":{"total":$a,"bits":0}},{"choice_id":"b","title":"No","votes":{"total":$b}}]}}}""",
+    )
+
+    private fun prediction(status: String, winner: String? = null) = msg(
+        "predictions-channel-v1.1",
+        """{"type":"event-updated","data":{"event":{"id":"e1","title":"¿Gana?","status":"$status","created_at":"2026-01-01T00:00:00Z","prediction_window_seconds":120,
+        ${winner?.let { "\"winning_outcome_id\":\"$it\"," } ?: ""}
+        "outcomes":[{"id":"o1","title":"Sí","color":"BLUE","total_points":900,"total_users":4},{"id":"o2","title":"No","color":"PINK","total_points":100,"total_users":2}]}}}""",
+    )
+
+    @Test fun `an active poll parses votes, end time and totals`() {
+        val u = ChannelActivityFeed.parse(poll("POLL_UPDATE", "ACTIVE")) as ActivityUpdate.PollUpdate
+        assertEquals(listOf(PollChoice("Sí", 3), PollChoice("No", 7)), u.poll.choices)
+        assertEquals(10, u.poll.totalVotes)
+        assertEquals(1767225660000L, u.poll.endsAtMs)
+        assertEquals(false, u.poll.finished)
+        assertEquals(false, u.archived)
+    }
+
+    @Test fun `completed and archived polls`() {
+        assertTrue((ChannelActivityFeed.parse(poll("POLL_COMPLETE", "COMPLETED")) as ActivityUpdate.PollUpdate).poll.finished)
+        assertTrue((ChannelActivityFeed.parse(poll("POLL_ARCHIVE", "ARCHIVED")) as ActivityUpdate.PollUpdate).archived)
+    }
+
+    @Test fun `predictions map status, lock time and winner`() {
+        val active = (ChannelActivityFeed.parse(prediction("ACTIVE")) as ActivityUpdate.PredictionUpdate).prediction
+        assertEquals(PredictionStatus.ACTIVE, active.status)
+        assertEquals(1767225720000L, active.locksAtMs)
+        assertEquals(1000, active.totalPoints)
+        val done = (ChannelActivityFeed.parse(prediction("RESOLVED", "o2")) as ActivityUpdate.PredictionUpdate).prediction
+        assertEquals(PredictionStatus.RESOLVED, done.status)
+        assertEquals("o2", done.winningOutcomeId)
+        assertEquals(PredictionStatus.LOCKED, (ChannelActivityFeed.parse(prediction("RESOLVE_PENDING")) as ActivityUpdate.PredictionUpdate).prediction.status)
+    }
+
+    @Test fun `malformed or foreign messages are ignored`() {
+        assertNull(ChannelActivityFeed.parse("""{"type":"PONG"}"""))
+        assertNull(ChannelActivityFeed.parse("nope"))
+        assertNull(ChannelActivityFeed.parse(msg("polls.1", """{"type":"POLL_UPDATE","data":{}}""")))
+        assertNull(ChannelActivityFeed.parse(msg("pinned-chat-updates-v1.1", """{"type":"x"}""")))
+    }
+
+    @Test fun `state keeps one poll and one prediction and drops archived or canceled ones`() {
+        var s = ChannelActivity()
+        s = s.apply(ChannelActivityFeed.parse(poll("POLL_UPDATE", "ACTIVE"))!!)
+        s = s.apply(ChannelActivityFeed.parse(prediction("ACTIVE"))!!)
+        assertTrue(s.poll != null && s.prediction != null)
+        s = s.apply(ChannelActivityFeed.parse(poll("POLL_ARCHIVE", "ARCHIVED"))!!)
+        assertNull(s.poll)
+        s = s.apply(ChannelActivityFeed.parse(prediction("CANCELED"))!!)
+        assertTrue(s.isEmpty)
+    }
+}

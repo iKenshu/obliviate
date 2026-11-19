@@ -3,9 +3,15 @@ package io.github.ttvclient.app
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.ttvclient.chat.ActivityUpdate
+import kotlinx.coroutines.flow.update
+import io.github.ttvclient.chat.ChannelActivity
+import io.github.ttvclient.chat.PredictionStatus
+import io.github.ttvclient.chat.apply
 import io.github.ttvclient.chat.ChatEvent
 import io.github.ttvclient.chat.ChatLinks
 import io.github.ttvclient.chat.ChatMessage
+import io.github.ttvclient.chat.PinnedMessage
 import io.github.ttvclient.chat.TwitchChatClient
 import io.github.ttvclient.emotes.BadgeMap
 import io.github.ttvclient.emotes.BadgeRepository
@@ -20,7 +26,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -44,6 +55,10 @@ data class UiMessage(
     val highlight: UiHighlight? = null,
 )
 
+/** The pinned message: [line] is the full tokenized text, [preview] the plain text for the collapsed row. */
+@Immutable
+data class UiPin(val line: UiMessage, val author: String, val authorColor: Int, val preview: String, val pinnedBy: String?)
+
 /**
  * Turns chat events into display lines. [events] is the live IRC feed
  * ([TwitchChatClient.connect]) or a VOD's chat replay ([io.github.ttvclient.chat.VodChatReplay]).
@@ -53,6 +68,10 @@ class ChatViewModel(
     private val events: Flow<ChatEvent>,
     private val emotes: EmoteRepository,
     private val badges: BadgeRepository,
+    /** Live polls and predictions for a channel's room id; null for VODs. */
+    private val activityFeed: ((roomId: String) -> Flow<ActivityUpdate>)? = null,
+    /** Live pinned-message feed for a channel's room id; null for VODs. */
+    private val pins: ((roomId: String) -> Flow<PinnedMessage?>)? = null,
 ) : ViewModel() {
 
     private val _messages = MutableStateFlow<List<UiMessage>>(emptyList())
@@ -67,6 +86,18 @@ class ChatViewModel(
 
     private val _messagesPerSecond = MutableStateFlow(0)
     val messagesPerSecond: StateFlow<Int> = _messagesPerSecond.asStateFlow()
+
+    private val _activity = MutableStateFlow(ChannelActivity())
+    private var activityJob: Job? = null
+    /** The poll and prediction running now; a finished one stays [RESULT_MS] so the result can be read. */
+    val activity: StateFlow<ChannelActivity> = _activity.asStateFlow()
+
+    private val rawPin = MutableStateFlow<PinnedMessage?>(null)
+    private var pinJob: Job? = null
+    /** The channel's pinned message, drawn as a labeled chat line above the list; null when none. */
+    val pin: StateFlow<UiPin?> = combine(rawPin, emotes.map) { p, map -> p?.toUi(map) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val incoming = ConcurrentLinkedQueue<UiMessage>()
     private val removals = ConcurrentLinkedQueue<(UiMessage) -> Boolean>()
@@ -85,6 +116,28 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * Clears what a finished poll or resolved prediction showed after [RESULT_MS]. An "active" one is
+     * also dropped shortly after its own deadline, in case the closing message never arrived.
+     */
+    private fun scheduleExpiry(u: ActivityUpdate) {
+        when (u) {
+            is ActivityUpdate.PollUpdate -> {
+                val wait = if (u.poll.finished) RESULT_MS else (u.poll.endsAtMs?.let { it - System.currentTimeMillis() + OVERDUE_MS } ?: return)
+                viewModelScope.launch { delay(wait.coerceAtLeast(0)); _activity.update { if (it.poll?.let { x -> x.id == u.poll.id && x.finished == u.poll.finished } == true) it.copy(poll = null) else it } }
+            }
+            is ActivityUpdate.PredictionUpdate -> {
+                val p = u.prediction
+                val wait = when (p.status) {
+                    PredictionStatus.RESOLVED -> RESULT_MS
+                    PredictionStatus.ACTIVE -> p.locksAtMs?.let { it - System.currentTimeMillis() + OVERDUE_MS * 6 } ?: return
+                    else -> return
+                }
+                viewModelScope.launch { delay(wait.coerceAtLeast(0)); _activity.update { if (it.prediction?.let { x -> x.id == p.id && x.status == p.status } == true) it.copy(prediction = null) else it } }
+            }
+        }
+    }
+
     private suspend fun collectChat() {
         var loadedRoom: String? = null
         events.collect { ev ->
@@ -99,6 +152,19 @@ class ChatViewModel(
                         emotes.followChannelEmotes(ev.roomId)
                     }
                     viewModelScope.launch(Dispatchers.IO) { badges.loadChannel(ev.roomId) }
+                    activityFeed?.let { source ->
+                        activityJob?.cancel()
+                        activityJob = viewModelScope.launch(Dispatchers.IO) {
+                            source(ev.roomId).collect { u ->
+                                _activity.update { it.apply(u) }
+                                scheduleExpiry(u)
+                            }
+                        }
+                    }
+                    pins?.let { source ->
+                        pinJob?.cancel()
+                        pinJob = viewModelScope.launch(Dispatchers.IO) { source(ev.roomId).collect { rawPin.value = it } }
+                    }
                 }
                 is ChatEvent.Message -> {
                     counter.incrementAndGet()
@@ -161,11 +227,26 @@ class ChatViewModel(
         )
     }
 
+    private fun PinnedMessage.toUi(map: EmoteMap): UiPin {
+        val nameColor = NameColors.readable(color, sender)
+        val line = UiMessage(
+            id = "pin",
+            userId = null,
+            name = sender,
+            nameColor = nameColor,
+            isAction = false,
+            segments = MessageTokenizer.tokenize(text, emptyList(), map).trimBlankText(),
+        )
+        return UiPin(line, sender, nameColor, text.replace(Regex("\\s+"), " ").trim(), pinnedBy)
+    }
+
     private fun List<Segment>.trimBlankText(): List<Segment> =
         dropWhile { it is Segment.Text && it.text.isBlank() }.dropLastWhile { it is Segment.Text && it.text.isBlank() }
 
     companion object {
         const val MAX_MESSAGES = 150
+        private const val RESULT_MS = 20_000L
+        private const val OVERDUE_MS = 30_000L
         const val FLUSH_INTERVAL_MS = 120L
     }
 }

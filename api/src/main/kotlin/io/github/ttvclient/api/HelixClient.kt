@@ -67,6 +67,12 @@ data class Video(
     }
 }
 
+/** A game or category. [boxArtTemplate] has {width} and {height}; see [boxArt]. */
+data class Category(val id: String, val name: String, val boxArtTemplate: String) {
+    fun boxArt(width: Int, height: Int): String =
+        boxArtTemplate.replace("{width}", width.toString()).replace("{height}", height.toString())
+}
+
 /** One chat badge image. [urls] are 1x, 2x and 4x (18, 36 and 72 px). */
 data class ChatBadge(val key: String, val title: String, val urls: List<String>)
 
@@ -94,6 +100,16 @@ class HelixClient(
             live = live.sortedByDescending { it.viewerCount },
             offline = offline.map { it.copy(profileImageUrl = avatars[it.userId]) }.sortedBy { it.displayName.lowercase() },
         )
+    }
+
+    /** Only the followed channels that are live now (one cheap call, for polling). Needs `user:read:follows`. */
+    suspend fun followedLive(): List<LiveChannel> = session.authorized { account ->
+        pages(account, "streams/followed", "user_id" to account.userId).map { it.toLive() }
+    }
+
+    /** Ids of every followed channel, live or not, for the live-event sockets. Needs `user:read:follows`. */
+    suspend fun followedIds(): List<String> = session.authorized { account ->
+        pages(account, "channels/followed", "user_id" to account.userId).map { it.req("broadcaster_id") }
     }
 
     /** The channel's newest videos, all types, newest first. Needs no extra scope. */
@@ -140,6 +156,30 @@ class HelixClient(
                 title = c.str("title").orEmpty(),
             )
         }
+    }
+
+    /** The most watched categories on Twitch right now. Needs no extra scope. */
+    suspend fun topCategories(max: Int = 60): List<Category> = session.authorized { account ->
+        val url = "$baseUrl/games/top".toHttpUrl().newBuilder().addQueryParameter("first", max.coerceIn(1, 100).toString()).build()
+        get(account, url.toString()).objects("data").map { it.toCategory() }
+    }
+
+    /** Categories whose name matches [query]. Needs no extra scope. */
+    suspend fun searchCategories(query: String, max: Int = 48): List<Category> = session.authorized { account ->
+        val url = "$baseUrl/search/categories".toHttpUrl().newBuilder()
+            .addQueryParameter("query", query)
+            .addQueryParameter("first", max.coerceIn(1, 100).toString())
+            .build()
+        get(account, url.toString()).objects("data").map { it.toCategory() }
+    }
+
+    /** Live streams in one category, most viewers first. Needs no extra scope. */
+    suspend fun categoryStreams(gameId: String, max: Int = 48): List<LiveChannel> = session.authorized { account ->
+        val url = "$baseUrl/streams".toHttpUrl().newBuilder()
+            .addQueryParameter("game_id", gameId)
+            .addQueryParameter("first", max.coerceIn(1, 100).toString())
+            .build()
+        get(account, url.toString()).objects("data").map { it.toLive() }
     }
 
     /** Whether the channel is live right now, for the channel page's "watch live" button. */
@@ -221,6 +261,12 @@ class HelixClient(
             else -> throw IOException("Helix ${url.substringAfter(baseUrl).substringBefore('?')} HTTP ${r.code}: ${errorMessage(r.body) ?: ""}")
         }
     }
+
+    private fun JsonObject.toCategory() = Category(
+        id = req("id"),
+        name = str("name").orEmpty(),
+        boxArtTemplate = str("box_art_url").orEmpty(),
+    )
 
     private fun JsonObject.toLive() = LiveChannel(
         userId = req("user_id"),

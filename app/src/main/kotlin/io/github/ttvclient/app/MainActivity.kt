@@ -5,7 +5,17 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.launch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.ttvclient.app.ui.LiveBanner
+import io.github.ttvclient.app.ui.PipHost
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +53,10 @@ import io.github.ttvclient.app.ui.PlayerScreen
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
 import io.github.ttvclient.app.ui.SearchScreen
+import io.github.ttvclient.app.ui.CategoriesScreen
+import io.github.ttvclient.app.ui.CategoryScreen
+import io.github.ttvclient.app.categories.CategoriesViewModel
+import io.github.ttvclient.app.categories.CategoryViewModel
 import io.github.ttvclient.app.search.SearchViewModel
 
 private sealed interface Dest {
@@ -52,7 +66,9 @@ private sealed interface Dest {
     data object Login : Dest
     data object Following : Dest
     data object Search : Dest { override val back: Dest get() = Following }
-    data class Player(val channel: String, val chatOnly: Boolean = false, override val back: Dest? = null) : Dest
+    data object Categories : Dest { override val back: Dest get() = Following }
+    data class CategoryDest(val category: io.github.ttvclient.api.Category) : Dest { override val back: Dest get() = Categories }
+    data class Player(val channel: String, val chatOnly: Boolean = false, override val back: Dest? = null, val pip: String? = null) : Dest
     data class Channel(val ref: ChannelRef, override val back: Dest = Following) : Dest
     data class Vod(val video: Video, val channel: Channel) : Dest {
         override val back: Dest get() = channel
@@ -60,6 +76,12 @@ private sealed interface Dest {
 }
 
 class MainActivity : ComponentActivity() {
+
+    private companion object {
+        const val POLL_MS = 5 * 60_000L
+        const val REFRESH_IDS_MS = 30 * 60_000L
+        const val BANNER_MS = 7_000L
+    }
 
     // Separate budgets so a screen full of grid emotes can't starve the chat (and vice versa).
     private val chatBudget = AnimationBudget(max = 12)
@@ -100,7 +122,58 @@ class MainActivity : ComponentActivity() {
             }
             BackHandler(enabled = dest.back != null) { dest.back?.let { dest = it } }
 
+            // Followed channels that go live while the app is open. Pushed instantly over PubSub
+            // (stream-up); a slow poll covers a dropped socket or a retired PubSub. Each alert shows
+            // for a few seconds, never for the channel being watched right now.
+            var banner by remember { mutableStateOf<io.github.ttvclient.api.LiveChannel?>(null) }
+            val watching by rememberUpdatedState((dest as? Dest.Player)?.channel)
+            LaunchedEffect(account != null) {
+                if (account == null) return@LaunchedEffect
+                val alerts = io.github.ttvclient.api.LiveAlerts()
+                val queue = kotlinx.coroutines.channels.Channel<io.github.ttvclient.api.LiveChannel>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+                launch {
+                    for (c in queue) {
+                        if (c.login.equals(watching, ignoreCase = true)) continue
+                        banner = c
+                        delay(BANNER_MS)
+                        banner = null
+                    }
+                }
+                launch {
+                    while (true) {
+                        runCatching { app.helix.followedLive() }.getOrNull()?.let { live ->
+                            alerts.update(live).forEach { queue.trySend(it) }
+                        }
+                        delay(POLL_MS)
+                    }
+                }
+                launch {
+                    while (true) {
+                        val ids = runCatching { app.helix.followedIds() }.getOrNull()
+                        if (ids.isNullOrEmpty()) { delay(60_000); continue }
+                        // Re-read the follow list now and then so new follows are picked up.
+                        kotlinx.coroutines.withTimeoutOrNull(REFRESH_IDS_MS) {
+                            app.liveEvents.watch(ids).collect { e ->
+                                if (!e.live) return@collect
+                                launch {
+                                    // The API can lag the event by a few seconds.
+                                    repeat(4) {
+                                        val c = runCatching { app.helix.liveStream(e.channelId) }.getOrNull()
+                                        if (c != null) {
+                                            if (alerts.offer(c)) queue.trySend(c)
+                                            return@launch
+                                        }
+                                        delay(3_000)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             MaterialTheme(colorScheme = darkColorScheme()) {
+              Box(Modifier.fillMaxSize()) {
                 when (val d = dest) {
                     Dest.Login -> ScopedViewModels(d) {
                         LoginScreen(viewModel { LoginViewModel(app.twitchId, app.session) })
@@ -117,6 +190,22 @@ class MainActivity : ComponentActivity() {
                             onOpen = { dest = Dest.Player(it, back = Dest.Following) },
                             onChannel = { dest = Dest.Channel(it) },
                             onSearch = { dest = Dest.Search },
+                            onCategories = { dest = Dest.Categories },
+                        )
+                    }
+                    Dest.Categories -> {
+                        // Activity scope: the query, list and focused tile survive a trip into a category.
+                        val vm = viewModel { CategoriesViewModel(app.helix) }
+                        CategoriesScreen(vm, onOpen = { dest = Dest.CategoryDest(it) })
+                    }
+                    is Dest.CategoryDest -> {
+                        val vm = viewModel(key = "category-${d.category.id}") { CategoryViewModel(app.helix, d.category) }
+                        val preview = remember { FocusPreview(app, app.http) }
+                        DisposableEffect(preview) { onDispose { preview.release() } }
+                        CategoryScreen(
+                            vm, d.category, preview,
+                            onOpen = { dest = Dest.Player(it, back = d) },
+                            onChannel = { dest = Dest.Channel(it, back = d) },
                         )
                     }
                     Dest.Search -> {
@@ -139,8 +228,12 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     is Dest.Vod -> ScopedViewModels(d) { VodDestination(app, d) }
-                    is Dest.Player -> ScopedViewModels(d) { PlayerDestination(app, d, maxHeight) }
+                    is Dest.Player -> ScopedViewModels(d) {
+                        PlayerDestination(app, d, maxHeight, onSwap = { to -> dest = Dest.Player(to, back = d.back, pip = d.channel) })
+                    }
                 }
+                banner?.let { LiveBanner(it, Modifier.align(Alignment.TopCenter).padding(top = 24.dp)) }
+              }
             }
         }
     }
@@ -159,8 +252,12 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun PlayerDestination(app: TtvApp, d: Dest.Player, maxHeight: Int) {
-        val vm = viewModel { ChatViewModel(d.channel, app.chatClient.connect(d.channel), app.emoteRepository, app.badgeRepository) }
+    private fun PlayerDestination(app: TtvApp, d: Dest.Player, maxHeight: Int, onSwap: (String) -> Unit) {
+        val vm = viewModel { ChatViewModel(
+            d.channel, app.chatClient.connect(d.channel), app.emoteRepository, app.badgeRepository,
+            activityFeed = { roomId -> app.channelActivity.watch(roomId) },
+            pins = { roomId -> app.pinnedMessages.watch(d.channel, roomId) },
+        ) }
         val player = if (d.chatOnly) null else viewModel { PlayerViewModel(app, app.http, d.channel, maxHeight) }
         val monitor = remember {
             PerfMonitor {
@@ -182,7 +279,25 @@ class MainActivity : ComponentActivity() {
                 delay(60_000)
             }
         }
-        if (player != null) PlayerScreen(player, vm, perf, chatBudget, now)
+        // Second channel in a corner window: muted, capped at 360p/30 fps, torn down with the screen.
+        var pipChannel by remember { mutableStateOf(d.pip) }
+        val pipPreview = remember { FocusPreview(app, app.http, maxHeight = 360, maxPlayMs = null) }
+        DisposableEffect(pipPreview) { onDispose { pipPreview.release() } }
+        LaunchedEffect(pipChannel) { pipChannel?.let { pipPreview.play(it) } ?: pipPreview.stop() }
+        val pip = PipHost(
+            channel = pipChannel,
+            preview = pipPreview,
+            candidates = {
+                fun others(l: List<io.github.ttvclient.api.LiveChannel>) = l.filter { !it.login.equals(d.channel, ignoreCase = true) }
+                others(runCatching { app.helix.followedLive() }.getOrDefault(emptyList()))
+                    .ifEmpty { others(runCatching { app.helix.topStreams(12) }.getOrDefault(emptyList())) }
+                    .sortedByDescending { it.viewerCount }
+            },
+            onPick = { pipChannel = it },
+            onSwap = { pipChannel?.let(onSwap) },
+            onClose = { pipChannel = null },
+        )
+        if (player != null) PlayerScreen(player, vm, perf, chatBudget, now, pip)
         else ChatTestScreen(vm, perf, chatBudget, gridBudget)
     }
 }

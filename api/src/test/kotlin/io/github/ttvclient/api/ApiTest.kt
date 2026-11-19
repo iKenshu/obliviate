@@ -105,6 +105,22 @@ class ApiTest {
         assertTrue(requests.filter { it.path!!.startsWith("/helix") }.all { it.getHeader("Client-Id") == "cid" })
     }
 
+    @Test fun `categories parse box art and category streams filter by game id`() = runBlocking {
+        serve(
+            validate,
+            "GET /helix/games/top" to listOf(ok("""{"data":[{"id":"32982","name":"Grand Theft Auto V","box_art_url":"https://x/box-{width}x{height}.jpg"}],"pagination":{}}""")),
+            "GET /helix/search/categories" to listOf(ok("""{"data":[{"id":"1","name":"Minecraft","box_art_url":"https://x/m-{width}x{height}.jpg"}]}""")),
+            "GET /helix/streams" to listOf(ok("""{"data":[{"user_id":"9","user_login":"a","user_name":"A","title":"t","game_name":"g","viewer_count":5,"started_at":"2026-01-01T00:00:00Z","thumbnail_url":"u"}],"pagination":{}}""")),
+        )
+        val h = helix(TwitchSession(idClient(), InMemoryTokenStore(oldAccount)))
+        val top = h.topCategories()
+        assertEquals("Grand Theft Auto V", top.single().name)
+        assertEquals("https://x/box-285x380.jpg", top.single().boxArt(285, 380))
+        assertEquals("Minecraft", h.searchCategories("mine").single().name)
+        assertEquals("a", h.categoryStreams("32982").single().login)
+        assertEquals("32982", requests.last { it.path!!.startsWith("/helix/streams") }.requestUrl!!.queryParameter("game_id"))
+    }
+
     @Test fun `a rejected refresh signs out`() = runBlocking {
         serve(
             "GET /oauth2/validate" to listOf(MockResponse().setResponseCode(401)),

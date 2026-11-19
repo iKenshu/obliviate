@@ -1,6 +1,13 @@
 package io.github.ttvclient.app.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.font.FontWeight
+import androidx.tv.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -122,26 +129,103 @@ internal fun ChatPanel(
     budget: AnimationBudget,
     modifier: Modifier,
     textScale: Float = 1f,
+    pin: io.github.ttvclient.app.UiPin? = null,
+    pinExpanded: Boolean = false,
+    pinFocused: Boolean = false,
+    activity: io.github.ttvclient.chat.ChannelActivity? = null,
 ) {
     val listState = rememberLazyListState()
     // Keyed lazy lists keep the previous first item in place when items are inserted before it,
     // which pushed each new message below the visible edge. The chat can't be scrolled by hand
     // on TV, so pin it to the newest message on every batch; this is applied in the next measure.
     SideEffect { listState.requestScrollToItem(0) }
-    Box(modifier.background(ChatBg)) {
-        // reverseLayout: index 0 (newest) sits at the bottom.
-        LazyColumn(
-            state = listState,
-            reverseLayout = true,
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(messages.asReversed(), key = { it.id }, contentType = { 0 }) { m ->
-                ChatLine(m, budget, Modifier.padding(vertical = 3.dp), textScale)
+    Column(modifier.background(ChatBg)) {
+        // Above the list, not over it: an unfolded pin pushes the chat down instead of covering lines.
+        if (pin != null) PinnedCard(pin, pinExpanded, pinFocused, budget, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+        activity?.prediction?.let { PredictionCard(it, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
+        activity?.poll?.let { PollCard(it, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            // reverseLayout: index 0 (newest) sits at the bottom.
+            LazyColumn(
+                state = listState,
+                reverseLayout = true,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(messages.asReversed(), key = { it.id }, contentType = { 0 }) { m ->
+                    ChatLine(m, budget, Modifier.padding(vertical = 3.dp), textScale)
+                }
+            }
+            if (messages.isEmpty()) {
+                Text("Esperando mensajes…", color = Muted, modifier = Modifier.align(Alignment.Center))
             }
         }
-        if (messages.isEmpty()) {
-            Text("Esperando mensajes…", color = Muted, modifier = Modifier.align(Alignment.Center))
+    }
+}
+
+/**
+ * The channel's pinned message. The message is the point: folded it is one line of text after a pin
+ * glyph, with no names. Unfolded (opened from the control bar, the only D-pad way into the chat) it
+ * shows the whole text on a lavender edge, with who wrote it and who pinned it as a quiet caption.
+ */
+@Composable
+private fun PinnedCard(
+    pin: io.github.ttvclient.app.UiPin,
+    expanded: Boolean,
+    focused: Boolean,
+    budget: AnimationBudget,
+    textScale: Float,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(4.dp)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(PanelRaised, shape)
+            // Ring space is always reserved so focus never changes the card's size.
+            .border(2.dp, if (focused) Focus else Color.Transparent, shape)
+            .animateContentSize(tween(160))
+            .height(IntrinsicSize.Min),
+    ) {
+        if (expanded) Box(Modifier.width(3.dp).fillMaxHeight().background(Focus, RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp)))
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 9.dp)) {
+            if (expanded) {
+                ChatLine(pin.line, budget, Modifier.fillMaxWidth(), textScale, showName = false)
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Pin, null, Modifier.size((13 * textScale).dp), tint = Muted)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        pin.author,
+                        color = Color(pin.authorColor),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (13 * textScale).sp,
+                        maxLines = 1,
+                    )
+                    if (pin.pinnedBy != null && !pin.pinnedBy.equals(pin.author, ignoreCase = true)) {
+                        Text(
+                            "  fijado por ${pin.pinnedBy}",
+                            color = Muted,
+                            fontSize = (13 * textScale).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Pin, null, Modifier.size((14 * textScale).dp), tint = Muted)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        pin.preview,
+                        color = Ink,
+                        fontSize = (15 * textScale).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
 }

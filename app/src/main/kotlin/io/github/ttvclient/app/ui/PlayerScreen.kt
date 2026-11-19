@@ -72,9 +72,12 @@ fun PlayerScreen(
     perf: PerfSample,
     chatBudget: AnimationBudget,
     now: NowInfo? = null,
+    pip: PipHost? = null,
 ) {
     val stats by player.stats.collectAsStateWithLifecycle()
     val messages by chat.messages.collectAsStateWithLifecycle()
+    val pin by chat.pin.collectAsStateWithLifecycle()
+    val activity by chat.activity.collectAsStateWithLifecycle()
     val qualities by player.qualities.collectAsStateWithLifecycle()
     val quality by player.quality.collectAsStateWithLifecycle()
     val chatSize by player.chatSize.collectAsStateWithLifecycle()
@@ -96,11 +99,39 @@ fun PlayerScreen(
     BackHandler(enabled = showControls) {
         if (menuIndex != null) menuIndex = null else showControls = false
     }
+    // Choosing the second channel: a list over the video, driven by the same key handler.
+    var pickerOpen by remember { mutableStateOf(false) }
+    var pickerIndex by remember { mutableIntStateOf(0) }
+    var candidates by remember { mutableStateOf<List<io.github.ttvclient.api.LiveChannel>?>(null) }
+    LaunchedEffect(pickerOpen) {
+        if (pickerOpen && pip != null) {
+            candidates = null
+            pickerIndex = 0
+            candidates = runCatching { pip.candidates() }.getOrNull().orEmpty()
+        }
+    }
+    BackHandler(enabled = pickerOpen) { pickerOpen = false }
 
     // A couple of seconds of slack over the target offset, so normal jitter still reads as live.
-    val behindLiveSec = ((stats.liveOffsetMs - PlayerViewModel.TARGET_LIVE_OFFSET_MS - 2_000) / 1000).toInt()
-        .let { if (it > 0) (stats.liveOffsetMs / 1000).toInt() else 0 }
+    // Shows the real delay as soon as it is a second over the target, so the button is offered
+    // (and "En vivo" is only claimed) when it is actually true.
+    val behindLiveSec = if (stats.liveOffsetMs > PlayerViewModel.TARGET_LIVE_OFFSET_MS + PlayerViewModel.SHOW_BEHIND_MS) {
+        (stats.liveOffsetMs / 1000).toInt().coerceAtLeast(1)
+    } else 0
     val qualityIndex = (qualities.indexOf(quality) + 1).coerceAtLeast(0)
+    // The pin opens by itself when a new one arrives, then folds back so it never hogs the chat.
+    var pinOpen by remember { mutableStateOf(false) }
+    // D-pad focus on the pin card itself: Up from the control bar, OK folds/unfolds, Down goes back.
+    var pinFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(showControls, pin == null) { if (!showControls || pin == null) pinFocused = false }
+    var pinTouched by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pin?.preview, pinTouched, pinOpen) {
+        if (pin != null && pinOpen) {
+            delay(PIN_OPEN_MS)
+            pinOpen = false
+        }
+    }
+    LaunchedEffect(pin?.preview) { pinOpen = pin != null }
     val controls = listOf(
         Control(if (paused) Icons.Play else Icons.Pause, if (paused) "Reanudar" else "Pausar"),
         Control(Icons.Live, "Ir al vivo", enabled = behindLiveSec > 0),
@@ -108,20 +139,29 @@ fun PlayerScreen(
         Control(Icons.Chat, "Chat", chatSize.label, ChatSize.entries.map { it.label }, chatSize.ordinal),
         Control(Icons.TextSize, "Texto del chat", chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
         Control(Icons.Stats, "Estadísticas", on = showHud),
-    )
+    ) + listOfNotNull(
+        if (pip != null) Control(
+            Icons.Pip, "Segundo canal", pip.channel,
+            if (pip.channel != null) listOf("Intercambiar", "Cerrar") else emptyList(), selected = -1, on = pip.channel != null,
+        ) else null,
+    ) + listOfNotNull(if (pin != null) Control(Icons.Pin, "Mensaje fijado", on = pinOpen) else null)
+    LaunchedEffect(controls.size) { if (focused > controls.lastIndex) focused = controls.lastIndex }
     fun choose(control: Int, choice: Int) = when (control) {
         2 -> player.setQuality(if (choice == 0) null else qualities[choice - 1])
         3 -> player.setChatSize(ChatSize.entries[choice])
         4 -> player.setChatText(ChatText.entries[choice])
+        PIP_INDEX -> if (choice == 0) pip?.onSwap() else pip?.onClose()
         else -> Unit
     }
     fun activate(i: Int) {
         val c = controls[i]
         when {
-            c.choices.isNotEmpty() -> menuIndex = c.selected
+            c.choices.isNotEmpty() -> menuIndex = c.selected.coerceAtLeast(0)
             i == 0 -> player.togglePause()
             i == 1 -> player.goLive()
             i == 5 -> showHud = !showHud
+            pip != null && i == PIP_INDEX -> pickerOpen = true
+            else -> { pinOpen = !pinOpen; pinTouched++ }
         }
     }
 
@@ -148,7 +188,32 @@ fun PlayerScreen(
                     e.key == Key.DirectionLeft || e.key == Key.DirectionRight
                 if (!isOk && !isArrow) return@onKeyEvent false
                 poke++
-                if (!showControls) { showControls = true; return@onKeyEvent true }
+                if (pickerOpen) {
+                    val n = candidates?.size ?: 0
+                    when (e.key) {
+                        Key.DirectionUp -> pickerIndex = (pickerIndex - 1).coerceAtLeast(0)
+                        Key.DirectionDown -> pickerIndex = (pickerIndex + 1).coerceAtMost((n - 1).coerceAtLeast(0))
+                        Key.DirectionLeft, Key.DirectionRight -> pickerOpen = false
+                        else -> {
+                            candidates?.getOrNull(pickerIndex)?.let { pip?.onPick?.invoke(it.login) }
+                            pickerOpen = false
+                        }
+                    }
+                    return@onKeyEvent true
+                }
+                if (!showControls) {
+                    showControls = true
+                    if (e.key == Key.DirectionUp && pin != null) pinFocused = true
+                    return@onKeyEvent true
+                }
+                if (pinFocused) {
+                    when (e.key) {
+                        Key.DirectionUp -> Unit
+                        Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight -> pinFocused = false
+                        else -> { pinOpen = !pinOpen; pinTouched++ }
+                    }
+                    return@onKeyEvent true
+                }
                 val menu = menuIndex
                 if (menu != null) {
                     val n = controls[focused].choices.size
@@ -164,7 +229,7 @@ fun PlayerScreen(
                     Key.DirectionLeft -> focused = (focused - 1).coerceAtLeast(0)
                     Key.DirectionRight -> focused = (focused + 1).coerceAtMost(controls.lastIndex)
                     Key.DirectionDown -> showControls = false
-                    Key.DirectionUp -> Unit
+                    Key.DirectionUp -> if (pin != null) pinFocused = true
                     else -> activate(focused)
                 }
                 true
@@ -172,6 +237,11 @@ fun PlayerScreen(
     ) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
             VideoSurface(player.player)
+            if (pip?.channel != null) PipWindow(
+                pip.channel, pip.preview,
+                Modifier.align(Alignment.TopEnd).padding(top = 27.dp, end = 32.dp).width(352.dp).height(198.dp), // overscan-safe
+            )
+            if (pickerOpen) PipPicker(candidates, pickerIndex, Modifier.align(Alignment.Center))
             if (showHud) Hud(player.channel, stats, perf, Modifier.align(Alignment.TopStart))
             if (stats.adBreak) {
                 Row(
@@ -194,6 +264,10 @@ fun PlayerScreen(
                     messages,
                     chatBudget,
                     textScale = chatText.scale,
+                    pin = pin,
+                    pinExpanded = pinOpen,
+                    pinFocused = pinFocused,
+                    activity = activity,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 32.dp, bottom = 96.dp) // overscan-safe, clear of the bar
@@ -228,6 +302,10 @@ fun PlayerScreen(
                 messages,
                 chatBudget,
                 textScale = chatText.scale,
+                pin = pin,
+                    pinExpanded = pinOpen,
+                    pinFocused = pinFocused,
+                activity = activity,
                 modifier = Modifier
                     .width(chatSize.widthDp.dp)
                     .fillMaxHeight()
@@ -274,6 +352,10 @@ internal fun PreviewSurface(exo: ExoPlayer) {
 }
 
 private const val CONTROLS_IDLE_MS = 5_000L
+/** Position of the second-channel button in the control bar (right after the stats button). */
+private const val PIP_INDEX = 6
+/** How long a new pin stays unfolded before it collapses to one line. */
+private const val PIN_OPEN_MS = 8_000L
 
 /** Null while playing: the bar only speaks up when something needs explaining. */
 private fun statusLabel(status: String): String? = when {

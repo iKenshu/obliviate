@@ -11,9 +11,12 @@ import coil3.gif.GifDecoder
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import io.github.ttvclient.api.HelixClient
+import io.github.ttvclient.api.LiveEvents
 import io.github.ttvclient.api.TwitchIdClient
 import io.github.ttvclient.api.TwitchSession
 import io.github.ttvclient.app.auth.PrefsTokenStore
+import io.github.ttvclient.chat.ChannelActivityFeed
+import io.github.ttvclient.chat.PinnedMessages
 import io.github.ttvclient.chat.RecentMessages
 import io.github.ttvclient.chat.TwitchChatClient
 import io.github.ttvclient.chat.VodChatClient
@@ -39,6 +42,9 @@ class TtvApp : Application(), SingletonImageLoader.Factory {
     }
 
     val chatClient: TwitchChatClient by lazy { TwitchChatClient(http, history = RecentMessages(http)::fetch) }
+    val pinnedMessages: PinnedMessages by lazy { PinnedMessages(http) }
+    val liveEvents: LiveEvents by lazy { LiveEvents(http) }
+    val channelActivity: ChannelActivityFeed by lazy { ChannelActivityFeed(http) }
     val vodChat: VodChatClient by lazy { VodChatClient(http) }
     val emoteRepository: EmoteRepository by lazy { EmoteRepository(http) }
     val badgeRepository: BadgeRepository by lazy {

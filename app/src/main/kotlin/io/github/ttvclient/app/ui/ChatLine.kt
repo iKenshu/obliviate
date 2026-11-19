@@ -54,7 +54,7 @@ private val EmoteHeight: TextUnit = 24.sp
 private val BadgeHeight: TextUnit = 18.sp
 
 @Composable
-fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = Modifier, scale: Float = 1f) {
+fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = Modifier, scale: Float = 1f, showName: Boolean = true) {
     val emoteHeight = EmoteHeight * scale
     val badgeHeight = BadgeHeight * scale
     val badgeHeightDp = with(LocalDensity.current) { badgeHeight.toDp() }
@@ -63,7 +63,7 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
         ChatTextStyle.copy(fontSize = ChatTextStyle.fontSize * scale, lineHeight = ChatTextStyle.lineHeight * scale)
     }
     // Built once per message (and text size); LazyColumn keys keep this from rerunning on new arrivals.
-    val (text, inline) = remember(message, scale, badgeHeight) {
+    val (text, inline) = remember(message, scale, badgeHeight, showName) {
         val inline = HashMap<String, InlineTextContent>()
         val nameColor = Color(message.nameColor)
         val annotated = buildAnnotatedString {
@@ -75,8 +75,10 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
                     Placeholder(badgeHeight, badgeHeight, PlaceholderVerticalAlign.TextCenter),
                 ) { EmoteImage(emote = badge, height = badgeHeightDp, budget = null, modifier = Modifier.fillMaxSize().wrapContentSize()) }
             }
-            withStyle(SpanStyle(color = nameColor, fontWeight = FontWeight.Bold)) { append(message.name) }
-            append(if (message.isAction) " " else ": ")
+            if (showName) {
+                withStyle(SpanStyle(color = nameColor, fontWeight = FontWeight.Bold)) { append(message.name) }
+                append(if (message.isAction) " " else ": ")
+            }
             val bodyStyle = if (message.isAction) SpanStyle(color = nameColor, fontStyle = FontStyle.Italic) else null
             message.segments.forEachIndexed { i, seg ->
                 when (seg) {

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.ttvclient.chat.ChatEvent
 import io.github.ttvclient.chat.ChatLinks
+import io.github.ttvclient.chat.ChatHighlight
 import io.github.ttvclient.chat.ChatMessage
 import io.github.ttvclient.chat.TwitchChatClient
 import io.github.ttvclient.emotes.BadgeMap
@@ -70,6 +71,14 @@ class ChatViewModel(
 
     private val incoming = ConcurrentLinkedQueue<UiMessage>()
     private val removals = ConcurrentLinkedQueue<(UiMessage) -> Boolean>()
+    /** Changes to a line that may already be on screen, by message id (a mystery gift gaining recipients). */
+    private val edits = ConcurrentLinkedQueue<Pair<String, (UiMessage) -> UiMessage>>()
+
+    /** Mystery gifts still collecting recipients, by group id. Only touched from the chat collector. */
+    private class GiftGroup(val messageId: String, val total: Int, val recipients: MutableList<String> = mutableListOf())
+    private val giftGroups = object : LinkedHashMap<String, GiftGroup>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, GiftGroup>?) = size > MAX_GIFT_GROUPS
+    }
     private val counter = AtomicInteger()
 
     init {
@@ -100,11 +109,14 @@ class ChatViewModel(
                 is ChatEvent.Message -> {
                     counter.incrementAndGet()
                     viewModelScope.launch(Dispatchers.IO) { badges.lookupSevenTv(ev.message.userId) }
-                    if (ChatHighlights.isGroupedGift(ev.message)) return@collect
+                    if (ChatHighlights.isGroupedGift(ev.message) && foldIntoMysteryGift(ev.message)) return@collect
                     // Tokenize off the main thread, once, at arrival.
                     val ui = ev.message.toUi(emotes.map.value, badges.map.value)
                     // An event we can't describe and that carries no text would be an empty line.
                     if (ui.segments.isNotEmpty() || ui.gifUrls.isNotEmpty() || ui.highlight != null) incoming += ui
+                    (ev.message.highlight as? ChatHighlight.MysteryGift)?.let { gift ->
+                        gift.groupId?.let { giftGroups[it] = GiftGroup(ev.message.id, gift.count) }
+                    }
                 }
                 is ChatEvent.ClearChat -> {
                     val target = ev.userId
@@ -114,6 +126,19 @@ class ChatViewModel(
                 is ChatEvent.Notice -> Unit
             }
         }
+    }
+
+    /**
+     * Adds a recipient to its mystery gift's line instead of showing a line per recipient. Returns
+     * false when that gift isn't known (its line was missed), so the lone gift is shown as usual.
+     */
+    private fun foldIntoMysteryGift(m: ChatMessage): Boolean {
+        val gift = m.highlight as? ChatHighlight.Gift ?: return false
+        val group = giftGroups[gift.communityGiftId ?: return false] ?: return false
+        if (gift.recipient.isNotEmpty()) group.recipients += gift.recipient
+        val detail = ChatHighlights.recipientsDetail(group.recipients, group.total)
+        edits += group.messageId to { ui -> ui.highlight?.let { ui.copy(highlight = it.copy(detail = detail)) } ?: ui }
+        return true
     }
 
     /**
@@ -132,6 +157,11 @@ class ChatViewModel(
             while (true) {
                 buffer.addLast(incoming.poll() ?: break)
                 changed = true
+            }
+            while (true) {
+                val (id, edit) = edits.poll() ?: break
+                val i = buffer.indexOfLast { it.id == id }
+                if (i >= 0) { buffer[i] = edit(buffer[i]); changed = true }
             }
             while (buffer.size > MAX_MESSAGES) buffer.removeFirst()
             if (changed) _messages.value = buffer.toList()
@@ -165,6 +195,7 @@ class ChatViewModel(
     companion object {
         const val MAX_MESSAGES = 150
         const val FLUSH_INTERVAL_MS = 120L
+        private const val MAX_GIFT_GROUPS = 20
     }
 }
 

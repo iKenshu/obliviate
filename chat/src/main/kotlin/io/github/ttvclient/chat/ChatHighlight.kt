@@ -17,8 +17,12 @@ sealed interface ChatHighlight {
      */
     data class Gift(val recipient: String, val plan: String, val months: Int, val communityGiftId: String?) : ChatHighlight
 
-    /** `submysterygift`: [count] subs gifted to random viewers. */
-    data class MysteryGift(val count: Int, val plan: String) : ChatHighlight
+    /**
+     * `submysterygift`: [count] subs gifted to random viewers. [groupId] ties it to the [Gift] lines
+     * that follow (their `communityGiftId`); [senderTotal] is how many subs the gifter has given in
+     * this channel in all, or 0 when Twitch didn't say.
+     */
+    data class MysteryGift(val count: Int, val plan: String, val groupId: String? = null, val senderTotal: Int = 0) : ChatHighlight
 
     /** `giftpaidupgrade` / `anongiftpaidupgrade` / `primepaidupgrade`: a gifted or Prime sub turned paid. */
     data class Upgrade(val fromGifter: String?, val fromPrime: Boolean) : ChatHighlight
@@ -49,7 +53,12 @@ sealed interface ChatHighlight {
                     months = int("gift-months").coerceAtLeast(1),
                     communityGiftId = p("community-gift-id").ifEmpty { null },
                 )
-                "submysterygift", "anonsubmysterygift" -> MysteryGift(int("mass-gift-count").coerceAtLeast(1), p("sub-plan"))
+                "submysterygift", "anonsubmysterygift" -> MysteryGift(
+                    count = int("mass-gift-count").coerceAtLeast(1),
+                    plan = p("sub-plan"),
+                    groupId = p("origin-id").ifEmpty { p("community-gift-id") }.ifEmpty { null },
+                    senderTotal = int("sender-count"),
+                )
                 "giftpaidupgrade" -> Upgrade(p("sender-name").ifEmpty { p("sender-login") }.ifEmpty { null }, fromPrime = false)
                 "anongiftpaidupgrade" -> Upgrade(null, fromPrime = false)
                 "primepaidupgrade" -> Upgrade(null, fromPrime = true)

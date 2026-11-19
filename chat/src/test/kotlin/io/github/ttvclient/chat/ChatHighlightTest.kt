@@ -53,7 +53,7 @@ class ChatHighlightTest {
                 "msg-param-mass-gift-count=20;msg-param-origin-id=abc;msg-param-sub-plan=1000;" +
                 "system-msg=An\\sanonymous\\suser\\sis\\sgifting\\s20\\sTier\\s1\\sSubs! :tmi.twitch.tv USERNOTICE #chan",
         )
-        assertEquals(ChatHighlight.MysteryGift(20, "1000"), mystery.highlight)
+        assertEquals(ChatHighlight.MysteryGift(20, "1000", groupId = "abc"), mystery.highlight)
         assertEquals(ChatHighlight.ANONYMOUS_LOGIN, mystery.login)
 
         val part = parse(
@@ -62,6 +62,14 @@ class ChatHighlightTest {
                 "msg-param-sub-plan=1000 :tmi.twitch.tv USERNOTICE #chan",
         )
         assertEquals("123456", (part.highlight as ChatHighlight.Gift).communityGiftId)
+    }
+
+    @Test fun mysteryGiftKeepsTheSendersChannelTotal() {
+        val m = parse(
+            "@$common;display-name=Gifter;id=n8;login=gifter;msg-id=submysterygift;msg-param-mass-gift-count=5;" +
+                "msg-param-origin-id=xyz;msg-param-sender-count=135;msg-param-sub-plan=1000 :tmi.twitch.tv USERNOTICE #chan",
+        )
+        assertEquals(ChatHighlight.MysteryGift(5, "1000", groupId = "xyz", senderTotal = 135), m.highlight)
     }
 
     @Test fun raidAnnouncementAndUnknown() {

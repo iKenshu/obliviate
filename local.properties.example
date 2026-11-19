@@ -1,0 +1,4 @@
+# Copy to local.properties (which git ignores) and fill in.
+sdk.dir=/path/to/Android/sdk
+# Client id of your app registered on https://dev.twitch.tv/console (Device Code Grant).
+twitch.clientId=

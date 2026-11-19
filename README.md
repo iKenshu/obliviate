@@ -29,6 +29,8 @@ Más contexto de producto en [PRODUCT.md](PRODUCT.md). Convenciones para trabaja
 
 Requiere un JDK reciente (el proyecto compila con Gradle 9.9.1, AGP 9.5.1 y Kotlin 2.4.21; el bytecode es Java 17) y Android SDK 35 (`local.properties` apunta al SDK).
 
+La app necesita el client id de una aplicación registrada en [dev.twitch.tv](https://dev.twitch.tv/console) (Device Code Grant). No va en git: copia `local.properties.example` a `local.properties` y rellena `twitch.clientId`, o define la variable de entorno `TWITCH_CLIENT_ID`.
+
 ```bash
 ./gradlew :chat:test :emotes:test :stream:test :api:test    # pruebas offline
 ./gradlew :chat:test :emotes:test :stream:test -PliveTests  # + pruebas contra Twitch IRC, GQL/usher, 7TV, BTTV, FFZ reales

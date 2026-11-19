@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+// Twitch client id for the Device Code Grant (register one on dev.twitch.tv). Kept out of git:
+// set `twitch.clientId` in local.properties, or the TWITCH_CLIENT_ID environment variable.
+val twitchClientId: String = Properties().also { props ->
+    rootProject.file("local.properties").takeIf { it.exists() }?.reader()?.use(props::load)
+}.getProperty("twitch.clientId") ?: System.getenv("TWITCH_CLIENT_ID")
+    ?: error("Missing Twitch client id: add twitch.clientId=<id> to local.properties (see local.properties.example)")
 
 android {
     namespace = "io.github.ttvclient.app"
@@ -15,8 +24,7 @@ android {
         versionName = "0.1.0"
         // Fixed test channel; override at launch with: adb shell am start ... --es channel <login>
         buildConfigField("String", "DEFAULT_CHANNEL", "\"ohnepixel\"")
-        // Public client registered on dev.twitch.tv (Device Code Grant). Not a secret.
-        buildConfigField("String", "TWITCH_CLIENT_ID", "\"4mgfhwkhm0xogdpmbcy4cey34g8ltm\"")
+        buildConfigField("String", "TWITCH_CLIENT_ID", "\"$twitchClientId\"")
     }
 
     buildTypes {

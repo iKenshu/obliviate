@@ -58,6 +58,8 @@ data class PlayerStats(
     val adSegmentsRemoved: Long = 0,
     /** Ad segments replaced with backup video since this player started. */
     val adSegmentsReplaced: Long = 0,
+    /** Times the playlist end moved backwards (a crash trigger); should stay 0. */
+    val tailRegressions: Long = 0,
 )
 
 /**
@@ -203,6 +205,7 @@ class PlayerViewModel(
                         adOnBackup = ads.onBackup,
                         adSegmentsRemoved = ads.removedSegments,
                         adSegmentsReplaced = ads.replacedSegments,
+                        tailRegressions = ads.tailRegressions,
                     )
                 }
             }

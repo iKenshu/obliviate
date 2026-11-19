@@ -95,6 +95,44 @@ class AdPlaylistFilterTest {
         assertEquals(listOf("#EXT-X-TWITCH-PREFETCH:https://edge.example/e.ts"), out.prefetch())
     }
 
+    private val marker = "#EXT-X-DATERANGE:ID=\"stitched-ad-9\",CLASS=\"twitch-stitched-ad\",START-DATE=\"2026-11-15T14:43:07Z\""
+
+    @Test fun announcedAdWithoutAdSegmentsKeepsPrefetchSoThePlaylistEndNeverMovesBack() {
+        val f = AdPlaylistFilter()
+        f.filter(playlist(100, live("a"), ad("1"))) // an earlier ad turns renumbering on
+        val before = LowLatencyPlaylist.rewrite(f.filter(playlist(110, live("a"), live("b"), live("c"), prefetch = "d")))
+        val withMarker = LowLatencyPlaylist.rewrite(
+            f.filter(playlist(111, listOf(marker) + live("b"), live("c"), live("d"), prefetch = "e")),
+        )
+        fun end(t: String) = t.mediaSequence() + t.uris().size
+        assertEquals("the hint must survive as a segment", 1, withMarker.prefetchAsSegments())
+        assertTrue(end(withMarker) >= end(before))
+        assertEquals(0L, f.tailRegressions)
+    }
+
+    @Test fun hintsAfterTheAdMarkerAreNotExposedSoTheEndNeverMovesBack() {
+        // Real shape seen on the TV: live hint, then marker + discontinuity, then two ad-media hints.
+        fun raw(seq: Long, tail: List<String>) = (
+            listOf("#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:6", "#EXT-X-MEDIA-SEQUENCE:$seq") + tail
+            ).joinToString("\n")
+        val h = "#EXT-X-TWITCH-PREFETCH:https://edge.example/"
+        val f = AdPlaylistFilter()
+        f.filter(playlist(100, live("a"), ad("1"))) // renumbering on
+        val first = LowLatencyPlaylist.rewrite(
+            f.filter(raw(110, live("a") + live("b") + live("c") + listOf("$h" + "p1.ts", marker, "#EXT-X-DISCONTINUITY", "$h" + "ad2.ts", "$h" + "p3.ts"))),
+        )
+        assertEquals(first, 1, first.uris().count { it.endsWith("/p1.ts") })
+        assertEquals(0, first.uris().count { it.endsWith("/ad2.ts") || it.endsWith("/p3.ts") })
+        val second = LowLatencyPlaylist.rewrite(
+            f.filter(raw(111, live("b") + live("c") + live("p1") + ad("2") + ad("3"))),
+        )
+        fun end(t: String) = t.mediaSequence() + t.uris().size
+        assertTrue("end ${end(second)} < ${end(first)}", end(second) >= end(first))
+        assertEquals(0L, f.tailRegressions)
+    }
+
+    private fun String.prefetchAsSegments() = uris().count { it.endsWith("/e.ts") }
+
     @Test fun worksWithLowLatencyRewriteAfterIt() {
         val f = AdPlaylistFilter()
         f.filter(playlist(100, live("a"), ad("1")))

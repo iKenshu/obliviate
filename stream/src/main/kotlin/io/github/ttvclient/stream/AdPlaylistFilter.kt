@@ -72,8 +72,16 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
     @Volatile var replacedSegments = 0L
         private set
 
+    /** Times the end of the playlist we output moved backwards, which can crash the player. */
+    @Volatile var tailRegressions = 0L
+        private set
+
+    private var lastEnd = Long.MIN_VALUE
+    private var lastFirstKept = Long.MIN_VALUE
+
     /** Forget everything: the next playlist starts a new session with its own numbering. */
     fun reset() = synchronized(lock) {
+        lastEnd = Long.MIN_VALUE; lastFirstKept = Long.MIN_VALUE
         seen.clear(); replacements.clear(); discontinuous.clear()
         adsBelow = 0; discontinuitiesBelow = 0; windowStart = Long.MIN_VALUE
         renumbering = false; inAdBreak = false; onBackup = false
@@ -178,9 +186,17 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
             out += played.tags.filterNot { it == DISCONTINUITY || it.startsWith(MAP) || it.startsWith("#EXT-X-DATERANGE") }
             out += played.uri
         }
-        // Hints may already point at ad media before the ad shows up as a segment, and during a
-        // break they always do. Skip them while any ad marker is around; costs a second of latency.
-        if (!inAdBreak && !hasAdMarkers && cut == segments.size && kept.isNotEmpty()) out += playlist.prefetch
+        // During a break hints always point at ad media, so skip them while an ad segment is in the
+        // window; costs a second of latency. A bare marker (an announced ad with no ad segment yet)
+        // doesn't count: dropping the hints then made the playlist end move backwards, and the
+        // player, already queued for the segment after the old end, crashed in HlsChunkSource with
+        // IndexOutOfBounds and reloaded in a loop.
+        val hints = !inAdBreak && segments.none { it.isAd } && cut == segments.size && kept.isNotEmpty()
+        if (hints) out += playlist.prefetch
+        val end = outSequence + kept.size + if (hints) playlist.prefetch.size else 0
+        if (end < lastEnd && firstKept >= lastFirstKept) tailRegressions++
+        lastEnd = end
+        lastFirstKept = firstKept
         return out.joinToString("\n")
     }
 
@@ -223,10 +239,17 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         var pending = ArrayList<String>()
         var inSegments = false
         var map: String? = null
+        var hintsEnded = false
         for (line in lines) {
+            // Twitch puts the ad marker and a discontinuity between the hints: the hints before it
+            // are live video, the ones after it are the ad's media. Exposing those as segments
+            // makes the playlist end move backwards once they turn into ad segments we drop.
+            if (prefetch.isNotEmpty() && (line == DISCONTINUITY || (line.startsWith("#EXT-X-DATERANGE") && AD_MARKERS.any { it in line }))) {
+                hintsEnded = true
+            }
             when {
                 line.isBlank() -> Unit
-                line.startsWith(PREFETCH) -> prefetch += line
+                line.startsWith(PREFETCH) -> if (!hintsEnded) prefetch += line
                 line.startsWith("#") -> {
                     if (line.startsWith(MAP)) map = line
                     if (line.startsWith(EXTINF) || line == DISCONTINUITY ||

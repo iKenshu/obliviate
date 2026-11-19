@@ -26,6 +26,7 @@ import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.media3.exoplayer.upstream.ParsingLoadable
+import android.os.SystemClock
 import android.util.Log
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
@@ -235,8 +236,25 @@ class PlayerViewModel(
             ) = update { it.copy(video = format.describe()) }
         })
         viewModelScope.launch {
+            var wasInBreak = false
+            var catchUpUntil = 0L
             while (true) {
                 delay(1_000)
+                // An ad break buffers far more video than usual, so playback comes out of it 15 s or
+                // more behind live. Once the break is over, jump to the live edge, but only if we
+                // really are that far behind: a short lag is normal and a seek costs a rebuffer.
+                val inBreak = ads.inAdBreak
+                val now = SystemClock.elapsedRealtime()
+                if (wasInBreak && !inBreak) catchUpUntil = now + CATCH_UP_WINDOW_MS
+                wasInBreak = inBreak
+                if (!inBreak && now < catchUpUntil) {
+                    val offset = player.currentLiveOffset
+                    if (offset != C.TIME_UNSET && offset > CATCH_UP_THRESHOLD_MS) {
+                        catchUpUntil = 0
+                        if (BuildConfig.DEBUG) Log.w("PlayerDump", "catch up: live offset ${offset}ms after the ad break, seeking to live")
+                        player.seekToDefaultPosition()
+                    }
+                }
                 update {
                     it.copy(
                         bufferMs = player.totalBufferedDuration,
@@ -311,6 +329,12 @@ class PlayerViewModel(
 
     companion object {
         const val TARGET_LIVE_OFFSET_MS = 2_000L
+
+        /** After an ad break, seek to live when playback is more than this far behind. */
+        private const val CATCH_UP_THRESHOLD_MS = 12_000L
+
+        /** How long after a break ends we keep checking before giving up. */
+        private const val CATCH_UP_WINDOW_MS = 30_000L
 
         /** × the 2 s target duration: about 3 minutes, longer than Twitch's usual ad breaks. */
         const val PLAYLIST_STUCK_COEFFICIENT = 90.0

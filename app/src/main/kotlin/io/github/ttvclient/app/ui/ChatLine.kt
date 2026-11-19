@@ -117,14 +117,7 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            val hasMore = hasBody || highlight.detail != null
-            BasicText(highlight.label, style = labelStyle, modifier = if (hasMore) Modifier.padding(bottom = 2.dp) else Modifier)
-            highlight.detail?.let { detail ->
-                val detailStyle = remember(scale) {
-                    TextStyle(color = Color(0xFFB9BAC4), fontSize = 12.sp * scale, lineHeight = 16.sp * scale)
-                }
-                BasicText(detail, style = detailStyle, modifier = if (hasBody) Modifier.padding(bottom = 2.dp) else Modifier)
-            }
+            BasicText(highlight.label, style = labelStyle, modifier = if (hasBody) Modifier.padding(bottom = 2.dp) else Modifier)
         }
         // Gifts and raids usually come without a message: then the label is the whole line.
         if (hasBody || highlight == null) BasicText(text = text, style = style, inlineContent = inline)

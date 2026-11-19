@@ -8,7 +8,7 @@ import java.util.Locale
 
 /** How a highlighted chat line looks: a short system label above the text and an accent color (ARGB). */
 @Immutable
-data class UiHighlight(val label: String, val accent: Int, val detail: String? = null)
+data class UiHighlight(val label: String, val accent: Int)
 
 /** Spanish labels and accent colors for [ChatHighlight]s. */
 internal object ChatHighlights {
@@ -20,23 +20,6 @@ internal object ChatHighlights {
     private const val GREY = 0xFF9A9CA6.toInt()
 
     private val spanish = Locale("es")
-
-    /** The per-recipient `subgift` lines that follow a mystery gift; they are folded into its line. */
-    fun isGroupedGift(m: ChatMessage): Boolean = (m.highlight as? ChatHighlight.Gift)?.communityGiftId != null
-
-    /** Who received a mystery gift so far: the first few names, then how many more, and the progress. */
-    fun recipientsDetail(recipients: List<String>, total: Int): String {
-        if (recipients.isEmpty()) return ""
-        val shown = recipients.take(MAX_NAMES).joinToString(", ")
-        val more = recipients.size - MAX_NAMES
-        return buildString {
-            append("Para: ").append(shown)
-            if (more > 0) append(" y $more más")
-            if (recipients.size < total) append(" (${recipients.size}/$total)")
-        }
-    }
-
-    private const val MAX_NAMES = 10
 
     fun describe(m: ChatMessage): UiHighlight? {
         val name = if (m.login == ChatHighlight.ANONYMOUS_LOGIN) "Un anónimo" else m.displayName

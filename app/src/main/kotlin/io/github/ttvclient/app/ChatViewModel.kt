@@ -94,7 +94,10 @@ class ChatViewModel(
                 is ChatEvent.Disconnected -> _status.value = "reconnecting in ${ev.retryInMs / 1000}s (${ev.reason})"
                 is ChatEvent.RoomState -> if (ev.roomId != loadedRoom) {
                     loadedRoom = ev.roomId
-                    viewModelScope.launch(Dispatchers.IO) { emotes.loadChannel(ev.roomId) }
+                    viewModelScope.launch(Dispatchers.IO) {
+                        emotes.loadChannel(ev.roomId)
+                        emotes.followChannelEmotes(ev.roomId)
+                    }
                     viewModelScope.launch(Dispatchers.IO) { badges.loadChannel(ev.roomId) }
                 }
                 is ChatEvent.Message -> {

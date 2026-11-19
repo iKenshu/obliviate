@@ -23,6 +23,12 @@ class SevenTvClient(
         return ChannelSet(set.id, set.emotes.mapNotNull { it.toEmote(EmoteScope.CHANNEL) })
     }
 
+    /** One emote's data, for live additions whose event carries only the id and alias. */
+    internal suspend fun emoteData(id: String): EmoteDataDto? {
+        val body = http.getStringOrNull("$baseUrl/emotes/$id") ?: return null
+        return EmoteJson.decodeFromString<EmoteDataDto>(body)
+    }
+
     data class ChannelSet(val emoteSetId: String?, val emotes: List<Emote>)
 
     @Serializable

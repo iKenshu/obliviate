@@ -23,6 +23,10 @@ class BttvClient(
         return (user.channelEmotes + user.sharedEmotes).map { it.toEmote(EmoteScope.CHANNEL) }
     }
 
+    /** An emote announced over the live socket, which carries no size: same defaults as the cached API. */
+    internal fun channelEmote(id: String, code: String, animated: Boolean): Emote =
+        EmoteDto(id = id, code = code, animated = animated).toEmote(EmoteScope.CHANNEL)
+
     @Serializable
     internal data class UserDto(
         val channelEmotes: List<EmoteDto> = emptyList(),

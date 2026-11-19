@@ -1,6 +1,7 @@
 package io.github.ttvclient.emotes
 
 import io.github.ttvclient.emotes.providers.BttvClient
+import io.github.ttvclient.emotes.providers.EmoteLiveUpdates
 import io.github.ttvclient.emotes.providers.FfzClient
 import io.github.ttvclient.emotes.providers.SevenTvClient
 import kotlinx.coroutines.async
@@ -38,11 +39,15 @@ class EmoteMap(
 data class ProviderResult(val provider: EmoteProvider, val scope: EmoteScope, val count: Int, val error: String?)
 
 class EmoteRepository(
-    http: OkHttpClient,
+    private val http: OkHttpClient,
     private val seventv: SevenTvClient = SevenTvClient(http),
     private val bttv: BttvClient = BttvClient(http),
     private val ffz: FfzClient = FfzClient(http),
+    private val live: EmoteLiveUpdates = EmoteLiveUpdates(http),
 ) {
+    /** The channel's emotes per provider, kept so a live change can re-merge with the right priority. */
+    private val channelLists = HashMap<EmoteProvider, List<Emote>>()
+
     private val _map = MutableStateFlow(EmoteMap.EMPTY)
     val map: StateFlow<EmoteMap> = _map.asStateFlow()
 
@@ -69,7 +74,43 @@ class EmoteRepository(
         }
         val b = async { fetch(EmoteProvider.BTTV, EmoteScope.CHANNEL) { bttv.channel(twitchUserId) } }
         val f = async { fetch(EmoteProvider.FFZ, EmoteScope.CHANNEL) { ffz.channel(twitchUserId) } }
-        val merged = EmoteMap.merge(f.await(), b.await(), s.await())
+        val ffzEmotes = f.await()
+        val bttvEmotes = b.await()
+        val sevenTvEmotes = s.await()
+        synchronized(channelLists) {
+            channelLists[EmoteProvider.FFZ] = ffzEmotes
+            channelLists[EmoteProvider.BTTV] = bttvEmotes
+            channelLists[EmoteProvider.SEVENTV] = sevenTvEmotes
+            publishChannel()
+        }
+    }
+
+    /**
+     * Follows 7TV and BetterTTV for emotes added to or removed from the channel while it is open;
+     * runs until cancelled. Call after [loadChannel] so the 7TV set id is known.
+     */
+    suspend fun followChannelEmotes(twitchUserId: String) {
+        live.changes(twitchUserId, sevenTvChannelSetId).collect { apply(it) }
+    }
+
+    internal fun apply(change: EmoteChange) = synchronized(channelLists) {
+        when (change) {
+            is EmoteChange.Added -> {
+                val p = change.emote.provider
+                channelLists[p] = channelLists[p].orEmpty().filterNot { it.id == change.emote.id } + change.emote
+            }
+            is EmoteChange.Removed ->
+                channelLists[change.provider] = channelLists[change.provider].orEmpty().filterNot { it.id == change.id }
+        }
+        publishChannel()
+    }
+
+    private fun publishChannel() {
+        val merged = EmoteMap.merge(
+            channelLists[EmoteProvider.FFZ].orEmpty(),
+            channelLists[EmoteProvider.BTTV].orEmpty(),
+            channelLists[EmoteProvider.SEVENTV].orEmpty(),
+        )
         _map.update { EmoteMap(global = it.global, channel = merged) }
     }
 

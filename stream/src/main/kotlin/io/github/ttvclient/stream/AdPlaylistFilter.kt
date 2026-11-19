@@ -77,6 +77,13 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
     @Volatile var tailRegressions = 0L
         private set
 
+    /**
+     * Stream time (epoch ms) of every dated ad segment we have decided on → true when it was swapped
+     * for backup video, false when it was dropped. Lets the UI say whether what is playing right now
+     * is an ad, however far behind the live edge the player is.
+     */
+    private val adTimes = java.util.TreeMap<Long, Boolean>()
+
     private var lastEnd = Long.MIN_VALUE
     private var lastFirstKept = Long.MIN_VALUE
 
@@ -86,6 +93,17 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         seen.clear(); replacements.clear(); discontinuous.clear()
         adsBelow = 0; discontinuitiesBelow = 0; windowStart = Long.MIN_VALUE
         renumbering = false; inAdBreak = false; onBackup = false
+        adTimes.clear()
+    }
+
+    /**
+     * What the player shows at stream time [timeMs] (epoch ms): null for live video, true for an ad
+     * covered with backup video, false for an ad with nothing to show. Unlike [inAdBreak], which
+     * follows the newest segment Twitch published, this follows the segment being played.
+     */
+    fun adAt(timeMs: Long): Boolean? = synchronized(lock) {
+        val e = adTimes.floorEntry(timeMs) ?: return null
+        if (timeMs < e.key + AD_SEGMENT_MS) e.value else null
     }
 
     fun filter(text: String): String {
@@ -144,6 +162,11 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
                     else -> Kind.AD.also { removedSegments++ }
                 }
                 seen[s.seq] = kind
+                if (s.isAd && s.time != null) {
+                    adTimes[s.time] = kind == Kind.BACKUP
+                    // Keep ten minutes: breaks are far shorter and the player is never that far behind.
+                    while (adTimes.firstKey() < s.time - AD_HISTORY_MS) adTimes.pollFirstEntry()
+                }
                 val played = replacements[s.seq] ?: s
                 if (kind != Kind.AD &&
                     (previous == Kind.AD || (previous != null && previous != kind) || DISCONTINUITY in played.tags)
@@ -293,5 +316,9 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
 
         /** Ad segments this close to the end of the window may wait one refresh for the backup. */
         const val DEFER_TAIL = 2
+
+        /** Ads sit on the same 2 s grid as live segments; a little slack for stamps that don't. */
+        const val AD_SEGMENT_MS = 2_500L
+        const val AD_HISTORY_MS = 600_000L
     }
 }

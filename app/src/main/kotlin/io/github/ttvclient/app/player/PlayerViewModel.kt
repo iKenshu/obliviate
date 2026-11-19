@@ -11,6 +11,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Tracks
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -255,12 +256,18 @@ class PlayerViewModel(
                         player.seekToDefaultPosition()
                     }
                 }
+                // The banner follows what is on screen: the player runs 5-18 s behind the newest
+                // segment, so ads.inAdBreak would show it that much early and hide it that much early.
+                val playing = ads.adAt(playingTimeMs() ?: Long.MIN_VALUE)
+                if (BuildConfig.DEBUG && (playing != null) != _stats.value.adBreak) {
+                    Log.w("PlayerDump", "banner ${if (playing != null) "ON" else "OFF"} (edge inAdBreak=${ads.inAdBreak} offset=${player.currentLiveOffset}ms)")
+                }
                 update {
                     it.copy(
                         bufferMs = player.totalBufferedDuration,
                         liveOffsetMs = player.currentLiveOffset.takeIf { o -> o != C.TIME_UNSET } ?: 0,
-                        adBreak = ads.inAdBreak,
-                        adOnBackup = ads.onBackup,
+                        adBreak = playing != null,
+                        adOnBackup = playing == true,
                         adSegmentsRemoved = ads.removedSegments,
                         adSegmentsReplaced = ads.replacedSegments,
                         tailRegressions = ads.tailRegressions,
@@ -319,6 +326,14 @@ class PlayerViewModel(
                 load(retryDelayMs = (2_000L shl failures.coerceAtMost(4)).also { failures++ })
             }
         }
+    }
+
+    /** Stream time (epoch ms) of the frame being shown, or null before the timeline has dates. */
+    private fun playingTimeMs(): Long? {
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) return null
+        val start = timeline.getWindow(player.currentMediaItemIndex, Timeline.Window()).windowStartTimeMs
+        return if (start == C.TIME_UNSET) null else start + player.currentPosition
     }
 
     private inline fun update(f: (PlayerStats) -> PlayerStats) { _stats.value = f(_stats.value) }

@@ -272,6 +272,17 @@ class AdPlaylistFilterTest {
         assertEquals(text, f.filter(text))
     }
 
+    @Test fun adAtReportsWhatIsPlayingAtAStreamTimeNotTheNewestSegment() {
+        val backup = playlist(2091, datedLive(30, "backup"), datedLive(32, "backup"), prefetch = null)
+        val f = AdPlaylistFilter { backup }
+        f.filter(playlist(0, datedLive(28), datedAd(30), datedAd(32)))
+        fun ms(sec: Int) = java.time.Instant.parse("2026-11-15T17:49:%02d.406Z".format(sec)).toEpochMilli()
+        assertEquals("live before the break", null, f.adAt(ms(28) + 500))
+        assertEquals("backup video inside the break", true, f.adAt(ms(30) + 500))
+        assertEquals(true, f.adAt(ms(32) + 1_000))
+        assertEquals("live after the break", null, f.adAt(ms(35)))
+    }
+
     @Test fun failingBackupBehavesLikeNoBackup() {
         val f = AdPlaylistFilter { null }
         val out = f.filter(playlist(100, live("a"), live("b"), ad("1")))

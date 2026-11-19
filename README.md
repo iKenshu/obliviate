@@ -1,90 +1,84 @@
 # ttv-client
 
-Cliente de Twitch de terceros para Android TV (Kotlin + Compose for TV), pensado para el control remoto con D-pad. Interfaz en español. Abres la app, ves quién está en vivo, pulsas OK y ves el directo con baja latencia y chat con emotes de terceros al lado.
+Cliente de Twitch de terceros para **Android TV**, hecho con Kotlin y Compose for TV y pensado para el control remoto (D-pad). Abres la app, ves quién está en vivo, pulsas OK y ves el directo con baja latencia y el chat con emotes de terceros al lado. Interfaz en español.
 
-## Qué hace hoy
+![Pantalla de inicio: canales seguidos en vivo](docs/screenshots/home.png)
 
-- **Inicio (Siguiendo):** cuadrícula de canales seguidos que están en vivo, "Populares en Twitch" debajo, y una barra izquierda con los canales sin conexión (OK abre sus videos). Tema «Transmisión»: ciruela con magenta reservado para EN VIVO.
-- **Búsqueda de canales** desde el botón Buscar del inicio; los resultados se navegan con el D-pad.
-- **Login** con el flujo de código de dispositivo (código + QR, se aprueba en twitch.tv/activate). El video funciona sin cuenta; con cuenta se añade la lista de seguidos.
-- **Reproductor en vivo** (Media3) con latencia objetivo de 5 s, anuncios cosidos omitidos usando una playlist de respaldo, y barra de control reducida.
-- **Chat de solo lectura** (IRC anónimo) con emotes de Twitch, 7TV, BTTV y FFZ, enlaces con vista previa, GIFs en línea y resaltado de subs, resubs, regalos, raids y primer mensaje.
-- **Página de canal y VODs** con chat reproducido en sincronía y línea de tiempo enfocable con avance acelerado.
+> **Aviso:** proyecto independiente, sin relación con Twitch Interactive, Inc. "Twitch" es marca de su titular. La app omite anuncios cosidos usando una playlist de respaldo, lo que puede ir contra los términos de servicio de Twitch: úsala bajo tu responsabilidad.
 
-## Módulos
+## Características
+
+- **Inicio (Siguiendo):** canales seguidos en vivo, "Populares en Twitch" debajo y una barra lateral con los canales sin conexión. Tema «Transmisión»: ciruela con magenta reservado para EN VIVO.
+- **Búsqueda de canales** navegable con el D-pad.
+- **Inicio de sesión** con código de dispositivo (código + QR, se aprueba en twitch.tv/activate). El video funciona sin cuenta; con cuenta se añade la lista de seguidos.
+- **Reproductor en vivo** (Media3) con latencia objetivo de 5 s y anuncios cosidos reemplazados por video en vivo de una playlist de respaldo.
+- **Chat de solo lectura** (IRC anónimo) con:
+  - emotes de Twitch, 7TV, BTTV y FFZ;
+  - badges de Twitch, FFZ, BTTV y 7TV;
+  - historial reciente al abrir el canal;
+  - enlaces con vista previa, GIFs en línea y resaltado de subs, regalos, raids y primer mensaje.
+- **Página de canal y VODs** con chat reproducido en sincronía y línea de tiempo enfocable.
+
+## Inicio rápido
+
+Requisitos: JDK reciente, Android SDK 35 y un TV (o emulador) con Android TV accesible por `adb`.
+
+1. Registra una aplicación en la [consola de Twitch](https://dev.twitch.tv/console) (Device Code Grant) y copia su client id. El id no va en git.
+2. Crea tu configuración local:
+
+   ```bash
+   cp local.properties.example local.properties
+   # edita local.properties: sdk.dir y twitch.clientId
+   ```
+
+   También puedes definir la variable de entorno `TWITCH_CLIENT_ID`.
+3. Instala en el TV:
+
+   ```bash
+   adb connect <ip-del-tv>:5555
+   ./gradlew :app:installDebug
+   ```
+
+## Pruebas
+
+```bash
+./gradlew :chat:test :emotes:test :stream:test :api:test    # offline, corren en el JVM en segundos
+./gradlew :chat:test :emotes:test :stream:test -PliveTests  # + contra Twitch, 7TV, BTTV y FFZ reales
+```
+
+`-Pchannel=<login>` elige el canal en vivo para las pruebas de `:stream` (por defecto `ohnepixel`).
+
+## Estructura
 
 | Módulo | Tipo | Contenido |
 |---|---|---|
-| `chat` | Kotlin/JVM | Parser IRCv3 (`IrcMessage`), `ChatMessage`, `TwitchChatClient` (IRC sobre WebSocket, `justinfan`, reconexión con backoff), resaltados, enlaces, chat de VODs |
-| `emotes` | Kotlin/JVM | Clientes de 7TV, BTTV y FFZ, `EmoteRepository` (canal > global, 7TV > BTTV > FFZ), `MessageTokenizer` (incluye zero-width) |
-| `stream` | Kotlin/JVM | `TwitchStreamClient` (token GQL + usher), `MasterPlaylist`, filtrado de anuncios (`AdPlaylistFilter`, `BackupPlaylist`), `LowLatencyPlaylist` |
-| `api` | Kotlin/JVM | `HelixClient` (seguidos, en vivo, populares, búsqueda, videos), `TwitchIdClient` (device-code), `TwitchSession` |
-| `app` | Android | Pantallas Compose (`ui/`), ViewModels por función (`following/`, `search/`, `channel/`, `player/`, `auth/`), imágenes con Coil 3, `PerfMonitor` |
+| `chat` | Kotlin/JVM | Parser IRCv3, `TwitchChatClient` (IRC sobre WebSocket, reconexión con backoff), historial reciente, resaltados, enlaces, chat de VODs |
+| `emotes` | Kotlin/JVM | Clientes de 7TV, BTTV y FFZ, badges de terceros, `EmoteRepository` (canal > global, 7TV > BTTV > FFZ), `MessageTokenizer` |
+| `stream` | Kotlin/JVM | Token GQL + usher, `MasterPlaylist`, filtrado de anuncios (`AdPlaylistFilter`, `BackupPlaylist`), `LowLatencyPlaylist` |
+| `api` | Kotlin/JVM | `HelixClient` (seguidos, en vivo, búsqueda, videos, badges), `TwitchIdClient` (device-code), `TwitchSession` |
+| `app` | Android | Pantallas Compose, ViewModels por función, imágenes con Coil 3, `PerfMonitor` |
 
-`chat`, `emotes`, `stream` y `api` no dependen de Android: sus pruebas corren en el JVM en segundos.
+`chat`, `emotes`, `stream` y `api` no dependen de Android. Más contexto de producto en [PRODUCT.md](PRODUCT.md); convenciones de trabajo en [CLAUDE.md](CLAUDE.md).
 
-Más contexto de producto en [PRODUCT.md](PRODUCT.md). Convenciones para trabajar en el repo en [CLAUDE.md](CLAUDE.md).
+## Rendimiento
 
-## Compilar y probar
+Reglas aplicadas, cómo medir en un TV real con `scripts/perf.sh` y los resultados verificados están en [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
-Requiere un JDK reciente (el proyecto compila con Gradle 9.9.1, AGP 9.5.1 y Kotlin 2.4.21; el bytecode es Java 17) y Android SDK 35 (`local.properties` apunta al SDK).
+## Limitaciones conocidas
 
-La app necesita el client id de una aplicación registrada en [dev.twitch.tv](https://dev.twitch.tv/console) (Device Code Grant). No va en git: copia `local.properties.example` a `local.properties` y rellena `twitch.clientId`, o define la variable de entorno `TWITCH_CLIENT_ID`.
-
-```bash
-./gradlew :chat:test :emotes:test :stream:test :api:test    # pruebas offline
-./gradlew :chat:test :emotes:test :stream:test -PliveTests  # + pruebas contra Twitch IRC, GQL/usher, 7TV, BTTV, FFZ reales
-#   canal en vivo para :stream: -Pchannel=<login> (por defecto ohnepixel)
-./gradlew :app:installDebug                       # instala el debug en el TV conectado por adb
-./gradlew :app:assembleRelease                    # APK firmado con clave debug (solo pruebas locales)
-```
-
-## Probar en un TV real
-
-```bash
-adb connect <ip-del-tv>:5555
-scripts/perf.sh install
-scripts/perf.sh run ohnepixel     # canal a probar (por defecto ohnepixel)
-scripts/perf.sh hud 300            # CSV de CPU/memoria/FPS cada segundo -> traces/
-scripts/perf.sh trace 20           # traza Perfetto -> traces/, abrir en ui.perfetto.dev
-```
-
-En el reproductor, video a la izquierda y chat a la derecha. OK/centro muestra u oculta el chat y arriba muestra u oculta el HUD.
-
-Extras de lanzamiento: `--es channel <login>`, `--es screen chat` (pantalla de prueba del paso 1), `--ei maxHeight 720` (limita la resolución en TVs débiles), `--ei chatAnim <n>` y `--ei gridAnim <n>` (máximo de emotes animados simultáneos; 0 = todos estáticos). Compara el CSV con `chatAnim 0` contra el valor por defecto (12) para ver cuánto cuestan las animaciones.
-
-Mide siempre el build **release**: el debug de Compose es varias veces más lento. El manifiesto declara `<profileable android:shell="true"/>` para que Perfetto y Android Studio puedan perfilarlo.
-
-## Reglas de rendimiento aplicadas
-
-- **Animaciones limitadas:** `AnimationBudget` (12 en chat, 8 en la cuadrícula). Si no hay cupo, el emote usa su URL estática (7TV `*_static.webp`, BTTV `/static/`, Twitch `/static/`, FFZ `urls`).
-- **Decodificación pequeña:** cada imagen se pide y decodifica al tamaño exacto en píxeles de pantalla y se elige la escala 1x/2x/4x más pequeña que alcance.
-- **Caché:** Coil en memoria (15 % del heap) y en disco (64 MB); caché HTTP de OkHttp (10 MB) para el JSON de las APIs.
-- **Mensajes limitados:** máximo 150 en pantalla; los mensajes se agrupan y se publican cada 120 ms, no uno por uno.
-- **Tokenizado una sola vez,** fuera del hilo principal, al llegar el mensaje.
-
-## Verificado el 14-nov-2026
-
-- Flujo de video: `PlaybackAccessToken_Template` en `gql.twitch.tv` (consulta en texto y hash persistido `ed230aa1…`) devuelve `value` y `signature`; `usher.ttvnw.net/api/channel/hls/<canal>.m3u8` con `sig`/`token` devuelve un master playlist válido con `#EXT-X-TWITCH-INFO` y 6 variantes (1080p60 a audio_only). Las playlists de medios traen `#EXT-X-DATERANGE`, `#EXT-X-TWITCH-ELAPSED-SECS` y `#EXT-X-TWITCH-TOTAL-SECS`. Media3 las reproduce (ver medición abajo).
-- IRC anónimo por WebSocket: une al canal, recibe `ROOMSTATE` con `room-id` y mensajes.
-- 7TV v3, BTTV v3 y FFZ v1: global y canal responden con el formato que esperan los clientes.
-
-## Medido el 15-nov-2026 (Panasonic 4KTV_3MUP, Google TV, 4 núcleos)
-
-Canal `ohnepixel` a 1080p60 (6,9 Mbps, `avc1.640C28`), build release, 60 s: decodificador por hardware `OMX.realtek.video.decoder`, **0 cuadros perdidos**, CPU media 58 % de un núcleo (máx. 93 % al arrancar), PSS 52–59 MB, UI a ~60 fps con 1 jank, 7,0 s detrás del directo, búfer de 1,3 a 5,3 s.
-
-- El video va en un `PlayerView` con `SurfaceView` (overlay de hardware), así que `adb screencap` lo muestra en negro aunque se esté reproduciendo.
-- El objetivo de latencia es 5 s (`TARGET_LIVE_OFFSET_MS`); sin él, ExoPlayer se quedaba a 12,4 s. Las listas de Twitch no traen `EXT-X-SERVER-CONTROL` y ExoPlayer ignora `#EXT-X-TWITCH-PREFETCH`, así que la baja latencia real (~2 s) necesitaría soportar esos segmentos.
-- Las sesiones anónimas reciben anuncios cosidos en el stream (`twitch-stitched-ad` en `EXT-X-DATERANGE`, preroll de 30 s); se reproducen como parte del video.
-
-## Pendiente / limitaciones conocidas
-
-- Sin verificar: pulsar OK en un canal en vivo desde los resultados de búsqueda (abrir el reproductor).
-- Las tarjetas del inicio no muestran el avatar del canal: `LiveChannel` no lo trae y haría falta una consulta de usuarios en `HelixClient`.
-- Latencia: las listas de Twitch no traen `EXT-X-SERVER-CONTROL` y ExoPlayer ignora `#EXT-X-TWITCH-PREFETCH`, así que la baja latencia real (~2 s) necesitaría soportar esos segmentos.
-- WebSocket de 7TV (EventAPI) para cambios de emotes en vivo: no implementado (`EmoteRepository.sevenTvChannelSetId` ya guarda el ID del set).
-- Modificadores de efecto de FFZ (`ffzHyper`, `ffzSpin`…) se ignoran.
-- Los mensajes que llegan antes de cargar los emotes del canal no se vuelven a tokenizar.
-- Badges, escritura en chat y selector de calidad: sin hacer.
+- Latencia: las listas de Twitch no traen `EXT-X-SERVER-CONTROL` y ExoPlayer ignora `#EXT-X-TWITCH-PREFETCH`; la baja latencia real (~2 s) necesitaría soportar esos segmentos.
+- Los mensajes que llegan antes de cargar los emotes del canal no se vuelven a tokenizar (afecta también al historial reciente).
+- Los badges de 7TV aparecen desde el segundo mensaje de cada usuario (se consultan por usuario).
+- Sin WebSocket de 7TV (EventAPI): los cambios de emotes en vivo no se reflejan hasta reabrir el canal.
+- Los modificadores de efecto de FFZ (`ffzHyper`, `ffzSpin`…) se ignoran.
+- Sin escritura en chat ni selector de calidad.
+- Las tarjetas del inicio no muestran el avatar del canal.
 - WebP animado en Android 7–8 (API 24–27) se muestra estático.
-- El nombre público del producto no está decidido (no puede contener "Twitch").
+
+## Contribuir
+
+Las issues y los pull requests son bienvenidos. Antes de abrir un PR, corre las pruebas offline de arriba.
+
+## Licencia
+
+Por definir: mientras no haya un archivo `LICENSE`, todos los derechos quedan reservados.

@@ -26,6 +26,8 @@ import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.media3.exoplayer.upstream.ParsingLoadable
+import android.util.Log
+import io.github.ttvclient.app.BuildConfig
 import io.github.ttvclient.stream.AdPlaylistFilter
 import io.github.ttvclient.stream.LowLatencyPlaylist
 import io.github.ttvclient.stream.StreamOfflineException
@@ -81,7 +83,17 @@ class PlayerViewModel(
     private val videoHttp = http.newBuilder().cache(null).build()
 
     // During ads, plays the same segments as another player type sees them (often ad-free).
-    private val ads = AdPlaylistFilter(TwitchBackupPlaylist(streams, videoHttp, channel))
+    private val ads = AdPlaylistFilter(TwitchBackupPlaylist(streams, videoHttp, channel).let { real ->
+        if (!BuildConfig.DEBUG) real else io.github.ttvclient.stream.BackupPlaylistSource {
+            // Debug-only diagnostics: what does the backup return during an ad?
+            val t = try { real.mediaPlaylist() } catch (e: Throwable) { Log.w("BackupDump", "backup threw $e"); throw e }
+            val lines = t?.lines().orEmpty()
+            Log.w("BackupDump", "backup len=${t?.length} extinf=${lines.count { it.startsWith("#EXTINF") }} pdt=${lines.count { it.startsWith("#EXT-X-PROGRAM-DATE-TIME") }} " +
+                "ads=${t?.contains("stitched-ad")} seq=${lines.firstOrNull { it.startsWith("#EXT-X-MEDIA-SEQUENCE") }} " +
+                "firstPdt=${lines.firstOrNull { it.startsWith("#EXT-X-PROGRAM-DATE-TIME") }} lastPdt=${lines.lastOrNull { it.startsWith("#EXT-X-PROGRAM-DATE-TIME") }}")
+            t
+        }
+    })
 
     val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
         .setMediaSourceFactory(
@@ -308,8 +320,46 @@ private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) :
         previousMediaPlaylist: HlsMediaPlaylist?,
     ): ParsingLoadable.Parser<HlsPlaylist> = wrap(default.createPlaylistParser(multivariantPlaylist, previousMediaPlaylist))
 
+    // Debug-only diagnostics: when the playlist we hand ExoPlayer ends earlier than the previous
+    // one, log both refreshes (before and after our filters) so the shrink can be explained.
+    private var prevIn: String? = null
+    private var prevOut: String? = null
+    private var prevEnd = Long.MIN_VALUE
+    private var dumpedAds = 0
+
     private fun wrap(parser: ParsingLoadable.Parser<HlsPlaylist>) = ParsingLoadable.Parser { uri, input ->
-        val text = LowLatencyPlaylist.rewrite(ads.filter(input.readBytes().decodeToString()))
+        val raw = input.readBytes().decodeToString()
+        val text = LowLatencyPlaylist.rewrite(ads.filter(raw))
+        if (BuildConfig.DEBUG) {
+            dumpIfShrunk(raw, text)
+            if (ads.inAdBreak && dumpedAds++ < 3) Log.w("PlaylistDump", "AD IN:\n${summary(raw)}\nAD OUT:\n${summary(text)}")
+        }
         parser.parse(uri, text.byteInputStream())
+    }
+
+    @Synchronized
+    private fun dumpIfShrunk(raw: String, out: String) {
+        if (!out.startsWith("#EXTM3U") || "#EXTINF:" !in out) return
+        val seq = out.lineSequence().firstOrNull { it.startsWith("#EXT-X-MEDIA-SEQUENCE:") }
+            ?.substringAfter(':')?.trim()?.toLongOrNull() ?: return
+        val end = seq + out.lineSequence().count { it.isNotBlank() && !it.startsWith("#") }
+        if (end < prevEnd) {
+            Log.w("PlaylistDump", "TAIL SHRANK end $prevEnd -> $end ads(inBreak=${ads.inAdBreak} backup=${ads.onBackup})")
+            Log.w("PlaylistDump", "PREV IN:\n${summary(prevIn)}")
+            Log.w("PlaylistDump", "PREV OUT:\n${summary(prevOut)}")
+            Log.w("PlaylistDump", "NOW IN:\n${summary(raw)}")
+            Log.w("PlaylistDump", "NOW OUT:\n${summary(out)}")
+        }
+        prevIn = raw; prevOut = out; prevEnd = end
+    }
+
+    /** One short line per playlist line, with URLs cut to their tail. */
+    private fun summary(text: String?): String = text.orEmpty().lines().filter { it.isNotBlank() }.joinToString("\n") {
+        when {
+            it.startsWith("#EXT-X-DATERANGE") -> it.take(110)
+            it.startsWith("#EXT-X-TWITCH-PREFETCH:") -> "PREFETCH …" + it.takeLast(24)
+            !it.startsWith("#") -> "  uri …" + it.takeLast(24)
+            else -> it.take(110)
+        }
     }
 }

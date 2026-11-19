@@ -7,8 +7,12 @@ data class Quality(val height: Int, val fps: Int) {
     val label: String get() = "${height}p" + if (fps >= 50) "$fps" else ""
 }
 
+/** Chat layout: hidden, floating over the video, or a side column of a given width. */
 enum class ChatSize(val label: String, val widthDp: Int) {
-    HIDDEN("Oculto", 0), NARROW("Estrecho", 240), NORMAL("Normal", 288), WIDE("Ancho", 384),
+    HIDDEN("Oculto", 0), OVERLAY("Superpuesto", 288), NARROW("Estrecho", 240), NORMAL("Normal", 288), WIDE("Ancho", 384);
+
+    /** Takes a column beside the video (and so shrinks it). */
+    val isSide: Boolean get() = this != HIDDEN && this != OVERLAY
 }
 
 enum class ChatText(val label: String, val scale: Float) {

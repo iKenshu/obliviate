@@ -57,7 +57,8 @@ internal class Control(
  */
 @Composable
 internal fun PlayerControls(
-    channel: String,
+    /** Null hides the name: the live player shows it in its header instead. */
+    channel: String?,
     status: String?,
     /** Live: seconds behind the edge, drawn as the pill in slot 1. Null for a VOD. */
     behindLiveSec: Int?,
@@ -88,12 +89,12 @@ internal fun PlayerControls(
                 for (i in 0 until gapAfter) ControlSlot(controls[i], focused == i, if (focused == i) menuIndex else null)
             }
             Spacer(Modifier.width(16.dp))
-            Text(
+            if (channel != null) Text(
                 channel, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
             )
             if (status != null) {
-                Spacer(Modifier.width(10.dp))
+                if (channel != null) Spacer(Modifier.width(10.dp))
                 Text(status, color = Muted, fontSize = 15.sp, maxLines = 1)
             }
             Spacer(Modifier.weight(1f))

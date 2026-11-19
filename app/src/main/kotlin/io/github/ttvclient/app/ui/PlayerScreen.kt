@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -30,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -68,6 +71,7 @@ fun PlayerScreen(
     chat: ChatViewModel,
     perf: PerfSample,
     chatBudget: AnimationBudget,
+    now: NowInfo? = null,
 ) {
     val stats by player.stats.collectAsStateWithLifecycle()
     val messages by chat.messages.collectAsStateWithLifecycle()
@@ -170,23 +174,45 @@ fun PlayerScreen(
             VideoSurface(player.player)
             if (showHud) Hud(player.channel, stats, perf, Modifier.align(Alignment.TopStart))
             if (stats.adBreak) {
-                Text(
-                    if (stats.adOnBackup) "Anuncio evitado · directo en calidad reducida"
-                    else "Saltando anuncio · el directo vuelve enseguida",
-                    color = Color.White,
-                    fontSize = 14.sp,
+                Row(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 27.dp) // overscan-safe
+                        .background(Color(0xB3000000), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(7.dp).background(Muted, CircleShape))
+                    Spacer(Modifier.width(9.dp))
+                    Text("Anuncio omitido", color = Color.White, fontSize = 14.sp)
+                }
+            }
+            if (chatSize == ChatSize.OVERLAY) {
+                // Floats above the control bar so it never moves when the bar comes and goes. The
+                // gradient is drawn, not masked: no offscreen layer over the video surface.
+                ChatPanel(
+                    messages,
+                    chatBudget,
+                    textScale = chatText.scale,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 27.dp, end = 32.dp) // overscan-safe
-                        .background(Color(0xB3000000), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 32.dp, bottom = 96.dp) // overscan-safe, clear of the bar
+                        .width(chatSize.widthDp.dp)
+                        .height(330.dp)
+                        .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0xB30A0910), 1f to Color(0xD90A0910)))
+                        .padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 4.dp),
                 )
             }
             // Plain fade on a graphics layer: cheap on low-end TVs, no layout work per frame.
             val alpha by animateFloatAsState(if (showControls) 1f else 0f, tween(200), label = "controls")
             if (alpha > 0f) {
+                NowHeader(
+                    displayName = now?.live?.displayName ?: player.channel,
+                    info = now,
+                    modifier = Modifier.align(Alignment.TopStart).graphicsLayer { this.alpha = alpha },
+                )
                 PlayerControls(
-                    channel = player.channel,
+                    channel = null,
                     status = if (paused) "En pausa" else statusLabel(stats.status),
                     behindLiveSec = behindLiveSec,
                     controls = controls,
@@ -197,7 +223,7 @@ fun PlayerScreen(
                 )
             }
         }
-        if (chatSize != ChatSize.HIDDEN) {
+        if (chatSize.isSide) {
             ChatPanel(
                 messages,
                 chatBudget,

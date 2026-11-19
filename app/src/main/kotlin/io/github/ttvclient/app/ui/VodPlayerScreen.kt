@@ -77,7 +77,10 @@ fun VodPlayerScreen(
     val messages by chat.messages.collectAsStateWithLifecycle()
     val qualities by player.options.qualities.collectAsStateWithLifecycle()
     val quality by player.options.quality.collectAsStateWithLifecycle()
-    val chatSize by player.options.chatSize.collectAsStateWithLifecycle()
+    val savedChat by player.options.chatSize.collectAsStateWithLifecycle()
+    // The floating chat is a live-player layout; a VOD shows it as the normal side column.
+    val chatSize = if (savedChat == ChatSize.OVERLAY) ChatSize.NORMAL else savedChat
+    val vodChatSizes = ChatSize.entries.filter { it != ChatSize.OVERLAY }
     val chatText by player.options.chatText.collectAsStateWithLifecycle()
 
     var showControls by remember { mutableStateOf(true) }
@@ -114,12 +117,12 @@ fun VodPlayerScreen(
         Control(if (paused) Icons.Play else Icons.Pause, if (paused) "Reanudar" else "Pausar"),
         Control(Icons.Forward30, "Avanzar 30 s"),
         Control(Icons.Quality, "Calidad", quality?.label ?: "Auto", listOf("Automática") + qualities.map { it.label }, qualityIndex),
-        Control(Icons.Chat, "Chat", chatSize.label, ChatSize.entries.map { it.label }, chatSize.ordinal),
+        Control(Icons.Chat, "Chat", chatSize.label, vodChatSizes.map { it.label }, vodChatSizes.indexOf(chatSize)),
         Control(Icons.TextSize, "Texto del chat", chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
     )
     fun choose(control: Int, choice: Int) = when (control) {
         3 -> player.options.setQuality(if (choice == 0) null else qualities[choice - 1])
-        4 -> player.options.setChatSize(ChatSize.entries[choice])
+        4 -> player.options.setChatSize(vodChatSizes[choice])
         5 -> player.options.setChatText(ChatText.entries[choice])
         else -> Unit
     }

@@ -469,7 +469,7 @@ private fun LiveCard(
 }
 
 @Composable
-private fun OnAirClock(startedAt: String) {
+internal fun OnAirClock(startedAt: String) {
     val start = remember(startedAt) { parseUtc(startedAt) } ?: return
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(start) {
@@ -521,7 +521,7 @@ private fun parseUtc(iso: String): Long? = runCatching {
         .parse(iso)?.time
 }.getOrNull()
 
-private fun viewers(n: Int): String = when {
+internal fun viewers(n: Int): String = when {
     n >= 10_000 -> "${n / 1000} mil"
     n >= 1_000 -> String.format(Locale("es"), "%.1f mil", n / 1000f)
     else -> n.toString()

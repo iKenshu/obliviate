@@ -148,6 +148,17 @@ class HelixClient(
         get(account, url.toString()).objects("data").firstOrNull()?.toLive()
     }
 
+    /** Live stream of a channel by login, or null when it is offline. */
+    suspend fun liveStreamByLogin(login: String): LiveChannel? = session.authorized { account ->
+        val url = "$baseUrl/streams".toHttpUrl().newBuilder().addQueryParameter("user_login", login).build()
+        get(account, url.toString()).objects("data").firstOrNull()?.toLive()
+    }
+
+    /** Profile picture of any user id, or null. */
+    suspend fun avatar(userId: String): String? = session.authorized { account ->
+        profileImages(account, listOf(userId))[userId]
+    }
+
     /**
      * Chat badge images: the global set, or [broadcasterId]'s channel set (subscriber months, bits,
      * custom names). Keys are `setId/version`, as in the IRC `badges` tag. Needs no extra scope.

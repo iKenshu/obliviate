@@ -38,7 +38,10 @@ import io.github.ttvclient.app.player.PlayerViewModel
 import io.github.ttvclient.app.ui.ChatTestScreen
 import io.github.ttvclient.app.ui.FollowingScreen
 import io.github.ttvclient.app.ui.LoginScreen
+import io.github.ttvclient.app.ui.NowInfo
 import io.github.ttvclient.app.ui.PlayerScreen
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import io.github.ttvclient.app.ui.SearchScreen
 import io.github.ttvclient.app.search.SearchViewModel
 
@@ -168,7 +171,18 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(monitor) { monitor.start(this) }
         val perf by monitor.sample.collectAsStateWithLifecycle()
-        if (player != null) PlayerScreen(player, vm, perf, chatBudget)
+        // Title, viewers and game for the player's header; refreshed once a minute, best effort.
+        val now by produceState<NowInfo?>(null, d.channel) {
+            while (true) {
+                runCatching {
+                    val live = app.helix.liveStreamByLogin(d.channel)
+                    val avatar = value?.avatarUrl ?: live?.let { app.helix.avatar(it.userId) }
+                    value = NowInfo(avatar, live ?: value?.live)
+                }
+                delay(60_000)
+            }
+        }
+        if (player != null) PlayerScreen(player, vm, perf, chatBudget, now)
         else ChatTestScreen(vm, perf, chatBudget, gridBudget)
     }
 }

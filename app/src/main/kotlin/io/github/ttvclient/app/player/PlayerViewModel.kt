@@ -33,6 +33,7 @@ import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import io.github.ttvclient.app.BuildConfig
 import io.github.ttvclient.stream.AdPlaylistFilter
+import io.github.ttvclient.stream.BackgroundBackupPlaylist
 import io.github.ttvclient.stream.LowLatencyPlaylist
 import io.github.ttvclient.stream.StreamOfflineException
 import io.github.ttvclient.stream.TwitchBackupPlaylist
@@ -87,7 +88,9 @@ class PlayerViewModel(
     private val videoHttp = http.newBuilder().cache(null).build()
 
     // During ads, plays the same segments as another player type sees them (often ad-free).
-    private val ads = AdPlaylistFilter(TwitchBackupPlaylist(streams, videoHttp, channel).let { real ->
+    // The backup playlist is polled on its own thread, so the filter never blocks the main refresh.
+    private val backup = BackgroundBackupPlaylist(TwitchBackupPlaylist(streams, videoHttp, channel))
+    private val ads = AdPlaylistFilter(backup.let { real ->
         if (!BuildConfig.DEBUG) real else io.github.ttvclient.stream.BackupPlaylistSource {
             // Debug-only diagnostics: what does the backup return during an ad?
             val t = try { real.mediaPlaylist() } catch (e: Throwable) { Log.w("BackupDump", "backup threw $e"); throw e }
@@ -339,6 +342,7 @@ class PlayerViewModel(
     private inline fun update(f: (PlayerStats) -> PlayerStats) { _stats.value = f(_stats.value) }
 
     override fun onCleared() {
+        backup.close()
         player.release()
     }
 

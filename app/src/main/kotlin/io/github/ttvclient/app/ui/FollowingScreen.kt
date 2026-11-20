@@ -206,7 +206,7 @@ fun FollowingScreen(
                                     side.forEach { c ->
                                         LiveCard(
                                             c, ui.loadedAt, preview, Modifier.channel(c.login).weight(1f).fillMaxWidth(),
-                                            showTag = true, size = CardSize.Compact,
+                                            showTag = false, liveDot = true, size = CardSize.Compact,
                                             onLongClick = { onChannel(ChannelRef(c.userId, c.login, c.displayName)) },
                                         ) { onOpen(c.login) }
                                     }
@@ -217,7 +217,7 @@ fun FollowingScreen(
                         }
                         items(following.live.drop(3), key = { "live-${it.userId}" }) { c ->
                             LiveCard(
-                                c, ui.loadedAt, preview, Modifier.channel(c.login), showTag = true,
+                                c, ui.loadedAt, preview, Modifier.channel(c.login), showTag = false, liveDot = true,
                                 onLongClick = { onChannel(ChannelRef(c.userId, c.login, c.displayName)) },
                             ) { onOpen(c.login) }
                         }
@@ -421,7 +421,7 @@ internal fun HeaderButton(label: String, onClick: () -> Unit, modifier: Modifier
 
 @Composable
 internal fun LiveCard(
-    c: LiveChannel, loadedAt: Long, preview: FocusPreview, modifier: Modifier, showTag: Boolean,
+    c: LiveChannel, loadedAt: Long, preview: FocusPreview, modifier: Modifier, showTag: Boolean, liveDot: Boolean = false,
     size: CardSize = CardSize.Regular, onLongClick: () -> Unit, onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -444,7 +444,7 @@ internal fun LiveCard(
         shape = CardDefaults.shape(shape),
         colors = CardDefaults.colors(containerColor = Panel, focusedContainerColor = PanelRaised),
         border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, Focus), shape = shape)),
-        scale = CardDefaults.scale(focusedScale = 1f),
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 0.97f),
     ) {
         Box(
             Modifier.fillMaxWidth().background(Color.Black).then(
@@ -467,6 +467,8 @@ internal fun LiveCard(
                 ),
             )
             if (showTag) LiveTag("En vivo", Modifier.align(Alignment.TopStart).padding(10.dp))
+            // Small cards: a bare dot says "live" without repeating the tag on every card.
+            if (liveDot) Box(Modifier.align(Alignment.TopStart).padding(14.dp).size(12.dp).background(Signal, CircleShape))
             Row(
                 Modifier.align(Alignment.BottomStart).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

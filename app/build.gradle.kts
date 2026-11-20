@@ -12,6 +12,23 @@ val twitchClientId: String = Properties().also { props ->
 }.getProperty("twitch.clientId") ?: System.getenv("TWITCH_CLIENT_ID")
     ?: error("Missing Twitch client id: add twitch.clientId=<id> to local.properties (see local.properties.example)")
 
+// Version comes from git: versionName from the latest `vX.Y.Z` tag (plus commits since, if any), versionCode from the
+// commit count so it only ever grows. No tag or no git: falls back to 0.1.0-dev / 1.
+fun git(vararg args: String): String? = runCatching {
+    providers.exec { commandLine("git", *args); isIgnoreExitValue = true }.standardOutput.asText.get().trim().ifEmpty { null }
+}.getOrNull()
+
+val gitVersionName = git("describe", "--tags", "--match", "v[0-9]*")?.removePrefix("v") ?: "0.1.0-dev"
+val gitVersionCode = git("rev-list", "--count", "HEAD")?.toIntOrNull() ?: 1
+
+// Release signing: `release.storeFile`, `release.storePassword`, `release.keyAlias`, `release.keyPassword` in local.properties
+// or RELEASE_STORE_FILE / RELEASE_STORE_PASSWORD / RELEASE_KEY_ALIAS / RELEASE_KEY_PASSWORD in the environment.
+val localProps = Properties().also { props ->
+    rootProject.file("local.properties").takeIf { it.exists() }?.reader()?.use(props::load)
+}
+fun releaseProp(key: String): String? =
+    localProps.getProperty("release.$key") ?: System.getenv("RELEASE_" + key.replace(Regex("([A-Z])"), "_$1").uppercase())
+
 android {
     namespace = "io.github.ttvclient.app"
     compileSdk = 35
@@ -20,11 +37,20 @@ android {
         applicationId = "io.github.ttvclient"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = gitVersionCode
+        versionName = gitVersionName
         // Fixed test channel; override at launch with: adb shell am start ... --es channel <login>
         buildConfigField("String", "DEFAULT_CHANNEL", "\"ohnepixel\"")
         buildConfigField("String", "TWITCH_CLIENT_ID", "\"$twitchClientId\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            releaseProp("storeFile")?.let { storeFile = file(it) }
+            storePassword = releaseProp("storePassword")
+            keyAlias = releaseProp("keyAlias")
+            keyPassword = releaseProp("keyPassword")
+        }
     }
 
     buildTypes {
@@ -33,8 +59,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Local testing only. Replace with a real keystore before publishing on GitHub.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without a keystore configured this stays debug-signed: fine for local testing, never publish it.
+            signingConfig = signingConfigs.getByName(if (releaseProp("storeFile") != null) "release" else "debug")
         }
     }
     compileOptions {

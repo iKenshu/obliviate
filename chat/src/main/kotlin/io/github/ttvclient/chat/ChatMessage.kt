@@ -31,6 +31,13 @@ data class ChatMessage(
     val highlight: ChatHighlight? = null,
     /** Twitch's English `system-msg` for USERNOTICE events ("Foo subscribed with Prime."). */
     val systemText: String? = null,
+    /**
+     * Shared Chat: id of the channel this message was sent from, when it isn't the room it arrived in.
+     * Null for ordinary chat and for the room's own messages.
+     */
+    val sourceRoomId: String? = null,
+    /** Shared Chat: the sender's badges in [sourceRoomId]; [badges] are those of the receiving room. */
+    val sourceBadges: List<Badge> = emptyList(),
 ) {
     companion object {
         private const val ACTION_PREFIX = "\u0001ACTION "
@@ -51,6 +58,7 @@ data class ChatMessage(
             // Twitch emote positions are relative to the text *without* the ACTION wrapper.
             if (isAction) text = text.removePrefix(ACTION_PREFIX).removeSuffix("\u0001")
             val tags = msg.tags
+            val sourceRoom = tags["source-room-id"]?.takeIf { it.isNotEmpty() && it != tags["room-id"] }
             // USERNOTICE comes from tmi.twitch.tv; the user is in the `login` tag.
             val login = (if (notice) tags["login"] else msg.nick ?: tags["login"]).orEmpty()
             return ChatMessage(
@@ -73,6 +81,8 @@ data class ChatMessage(
                     else -> null
                 },
                 systemText = if (notice) tags["system-msg"]?.takeIf { it.isNotBlank() } else null,
+                sourceRoomId = sourceRoom,
+                sourceBadges = if (sourceRoom != null) parseBadges(tags["source-badges"]) else emptyList(),
             )
         }
 

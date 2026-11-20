@@ -27,6 +27,22 @@ class IrcParserTest {
         assertEquals("#1E90FF", msg.color)
     }
 
+    @Test fun sharedChatMessageCarriesItsSourceChannel() {
+        val line = "@badges=subscriber/1;source-badges=moderator/1;source-room-id=555;room-id=111;user-id=42 " +
+            ":foo!foo@foo.tmi.twitch.tv PRIVMSG #host :hi"
+        val msg = ChatMessage.fromIrc(IrcMessage.parse(line)!!)!!
+        assertEquals("555", msg.sourceRoomId)
+        assertEquals(listOf(Badge("moderator", "1")), msg.sourceBadges)
+        assertEquals(listOf(Badge("subscriber", "1")), msg.badges)
+    }
+
+    @Test fun ownRoomMessageInSharedChatHasNoSource() {
+        val line = "@source-badges=moderator/1;source-room-id=111;room-id=111 :foo!foo@foo.tmi.twitch.tv PRIVMSG #host :hi"
+        val msg = ChatMessage.fromIrc(IrcMessage.parse(line)!!)!!
+        assertNull(msg.sourceRoomId)
+        assertTrue(msg.sourceBadges.isEmpty())
+    }
+
     @Test fun parsesPingAndRoomstate() {
         assertEquals("tmi.twitch.tv", IrcMessage.parse("PING :tmi.twitch.tv")!!.trailing)
         val rs = IrcMessage.parse("@emote-only=0;room-id=12345;slow=0 :tmi.twitch.tv ROOMSTATE #chan")!!

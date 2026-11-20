@@ -21,6 +21,15 @@ class BadgeRepositoryTest {
         assertEquals("Moderator", map["moderator/1"]?.title)
     }
 
+    @Test fun sourceChannelBadgesLoadOnDemand() = runBlocking {
+        repo.loadGlobal()
+        repo.loadChannel("123")
+        assertNull(repo.sourceMap("999"))
+        repo.loadSource("999")
+        assertEquals("3 months", repo.sourceMap("999")!!["subscriber/3"]?.title)
+        assertEquals("Moderator", repo.sourceMap("999")!!["moderator/1"]?.title)
+    }
+
     @Test fun resolveKeepsOrderAndSkipsUnknown() = runBlocking {
         repo.loadGlobal()
         val titles = repo.map.value.resolve(listOf("subscriber/0", "nope/1", "moderator/1")).map { it.title }

@@ -65,4 +65,23 @@ class ChannelActivityTest {
         s = s.apply(ChannelActivityFeed.parse(prediction("CANCELED"))!!)
         assertTrue(s.isEmpty)
     }
+
+    private fun train(type: String, data: String) = msg("hype-train-events-v2.1", """{"type":"$type","data":$data}""")
+
+    @Test fun `hype train start, progress, end and ignored types`() {
+        val start = ChannelActivityFeed.parse(
+            train("hype-train-start", """{"expires_at":"2026-01-01T00:05:00Z","progress":{"level":{"value":2,"goal":1800},"value":400,"goal":1800,"remaining_seconds":300}}"""),
+        ) as ActivityUpdate.TrainUpdate
+        assertEquals(2, start.train.level)
+        assertEquals(1800L, start.train.goal)
+        assertEquals(1767225900000L, start.train.expiresAtMs)
+        val prog = ChannelActivityFeed.parse(train("hype-train-progression", """{"progress":{"level":{"value":2},"value":900,"goal":1800}}"""))!!
+        val s = ChannelActivity().apply(start).apply(prog).train!!
+        assertEquals(900L, s.value)
+        assertEquals(start.train.expiresAtMs, s.expiresAtMs)
+        val end = ChannelActivityFeed.parse(train("hype-train-end", """{"ending_reason":"COMPLETED"}""")) as ActivityUpdate.TrainUpdate
+        assertTrue(end.train.ended)
+        assertEquals(2, ChannelActivity().apply(start).apply(end).train!!.level)
+        assertNull(ChannelActivityFeed.parse(train("hype-train-conductor-update", """{"progress":{}}""")))
+    }
 }

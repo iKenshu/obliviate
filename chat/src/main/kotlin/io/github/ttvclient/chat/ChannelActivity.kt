@@ -58,14 +58,29 @@ data class Prediction(
     val totalPoints: Long get() = outcomes.sumOf { it.points }
 }
 
-/** What a channel is running right now: at most one poll and one prediction. */
-data class ChannelActivity(val poll: Poll? = null, val prediction: Prediction? = null) {
-    val isEmpty: Boolean get() = poll == null && prediction == null
+/** The latest contribution to a train: [action] is Twitch's "SUBSCRIPTION" or "CHEER" (others possible). */
+data class TrainContribution(val user: String, val action: String, val quantity: Long)
+
+/** A hype train: [value] of [goal] points toward the next [level]; [expiresAtMs] is when it runs out. */
+data class HypeTrain(
+    val level: Int,
+    val value: Long,
+    val goal: Long,
+    val expiresAtMs: Long?,
+    val golden: Boolean,
+    val ended: Boolean,
+    val last: TrainContribution? = null,
+)
+
+/** What a channel is running right now: at most one poll, one prediction and one hype train. */
+data class ChannelActivity(val poll: Poll? = null, val prediction: Prediction? = null, val train: HypeTrain? = null) {
+    val isEmpty: Boolean get() = poll == null && prediction == null && train == null
 }
 
 sealed interface ActivityUpdate {
     data class PollUpdate(val poll: Poll, val archived: Boolean) : ActivityUpdate
     data class PredictionUpdate(val prediction: Prediction) : ActivityUpdate
+    data class TrainUpdate(val train: HypeTrain) : ActivityUpdate
 }
 
 /** Applies [u] to the current state. A poll that was archived, or a canceled prediction, disappears. */
@@ -73,11 +88,24 @@ fun ChannelActivity.apply(u: ActivityUpdate): ChannelActivity = when (u) {
     is ActivityUpdate.PollUpdate -> copy(poll = if (u.archived) null else u.poll)
     is ActivityUpdate.PredictionUpdate ->
         copy(prediction = if (u.prediction.status == PredictionStatus.CANCELED) null else u.prediction)
+    // Progress messages carry no deadline: keep the one the train started with.
+    is ActivityUpdate.TrainUpdate ->
+        copy(
+            train = u.train.copy(
+                // The end message carries no progress: keep the last level, value and goal it reached.
+                level = if (u.train.ended && train != null) train.level else u.train.level,
+                value = if (u.train.ended && train != null) train.value else u.train.value,
+                goal = if (u.train.ended && train != null) train.goal else u.train.goal,
+                expiresAtMs = u.train.expiresAtMs ?: train?.expiresAtMs,
+                golden = u.train.golden || train?.golden == true,
+                last = u.train.last ?: train?.last,
+            ),
+        )
 }
 
 /**
- * Polls and predictions of a channel, readable by any viewer, from Twitch's public PubSub topics
- * `polls.<room>` and `predictions-channel-v1.<room>`. The socket reconnects by itself.
+ * Polls, predictions and hype trains of a channel, readable by any viewer, from Twitch's public PubSub topics
+ * `polls.<room>`, `predictions-channel-v1.<room>` and `hype-train-events-v2.<room>`. The socket reconnects by itself.
  */
 class ChannelActivityFeed(
     private val http: OkHttpClient,
@@ -135,6 +163,7 @@ class ChannelActivityFeed(
                 putJsonArray("topics") {
                     add(JsonPrimitive("polls.$roomId"))
                     add(JsonPrimitive("predictions-channel-v1.$roomId"))
+                    add(JsonPrimitive("hype-train-events-v2.$roomId"))
                 }
             }
         }.toString()
@@ -153,6 +182,7 @@ class ChannelActivityFeed(
             when {
                 topic.startsWith("polls.") -> parsePoll(inner)
                 topic.startsWith("predictions-channel-v1.") -> parsePrediction(inner)
+                topic.startsWith("hype-train-events-v2.") -> parseTrain(inner)
                 else -> null
             }
         }.getOrNull()
@@ -201,6 +231,26 @@ class ChannelActivityFeed(
             val locks = e.long("prediction_window_seconds")?.let { w -> created?.plus(w * 1000) }
             return ActivityUpdate.PredictionUpdate(
                 Prediction(e.str("id") ?: return null, e.str("title").orEmpty(), outcomes, status, locks, e.str("winning_outcome_id")),
+            )
+        }
+
+        /** Start, progress, level-up and end messages; approaching, rewards and conductor updates are ignored. */
+        private fun parseTrain(msg: JsonObject): ActivityUpdate? {
+            val type = msg.str("type") ?: return null
+            val d = msg["data"] as? JsonObject ?: return null
+            val ended = type == "hype-train-end"
+            if (!ended && type !in setOf("hype-train-start", "hype-train-progression", "hype-train-level-up")) return null
+            val progress = d["progress"] as? JsonObject
+            if (!ended && progress == null) return null
+            val level = ((progress?.get("level") as? JsonObject)?.long("value") ?: 1L).toInt()
+            val expires = d.str("expires_at")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+                ?: progress?.long("remaining_seconds")?.let { System.currentTimeMillis() + it * 1000 }
+            return ActivityUpdate.TrainUpdate(
+                HypeTrain(
+                    level, progress?.long("value") ?: 0L, progress?.long("goal") ?: 0L, expires,
+                    golden = (d["is_golden_kappa_train"] as? JsonPrimitive)?.contentOrNull == "true", ended = ended,
+                    last = d.str("user_login")?.let { u -> d.str("action")?.let { a -> TrainContribution(u, a, d.long("quantity") ?: 0L) } },
+                ),
             )
         }
 

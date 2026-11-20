@@ -97,6 +97,18 @@ class BadgeRepository(
         _map.value = BadgeMap(global, channel)
     }
 
+    // Shared Chat: badge sets of the other channels whose messages show up in this room.
+    private val sources = java.util.concurrent.ConcurrentHashMap<String, Map<String, BadgeImage>>()
+
+    /** Loads [broadcasterId]'s badge set for Shared Chat messages; the room's own set is untouched. */
+    suspend fun loadSource(broadcasterId: String) {
+        if (sources.containsKey(broadcasterId)) return
+        fetch(broadcasterId)?.let { list -> sources[broadcasterId] = list.associateBy { it.key } }
+    }
+
+    /** Global badges plus [broadcasterId]'s own, or null until [loadSource] has finished. */
+    fun sourceMap(broadcasterId: String): BadgeMap? = sources[broadcasterId]?.let { BadgeMap(global, it) }
+
     private suspend fun fetch(id: String?): List<BadgeImage>? {
         val r = runCatching { source(id) }
         r.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }

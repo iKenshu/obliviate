@@ -1,5 +1,6 @@
 package io.github.ttvclient.app.following
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.ttvclient.api.Following
@@ -92,7 +93,9 @@ class FollowingViewModel(private val helix: HelixClient, private val session: Tw
         } catch (e: SignedOutException) {
             _ui.update { it.copy(loading = false) } // the activity switches to the login screen
         } catch (e: Exception) {
-            _ui.update { it.copy(loading = false, error = e.message ?: e.toString()) }
+            Log.w("Following", "load failed", e)
+            val offline = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException
+            _ui.update { it.copy(loading = false, error = if (offline) "Sin conexión a internet" else "No pudimos cargar tu lista") }
         }
     }
 

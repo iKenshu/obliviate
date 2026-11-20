@@ -70,7 +70,8 @@ fun ChannelScreen(
 ) {
     LaunchedEffect(channel.userId) { vm.show(channel) }
     val ui by vm.ui.collectAsStateWithLifecycle()
-
+    // Read when the screen (re)enters composition, so coming back from a VOD shows the new position.
+    val progress = (androidx.compose.ui.platform.LocalContext.current.applicationContext as io.github.ttvclient.app.TtvApp).vodProgress
     val target = vm.lastFocused
         ?: if (ui.live != null) ChannelViewModel.LIVE_KEY else ui.videos.firstOrNull()?.id
     val focus = remember { FocusRequester() }
@@ -104,7 +105,7 @@ fun ChannelScreen(
             val error = ui.error
             when {
                 ui.loading -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
-                    Text("Cargando videos…", color = Muted, fontSize = 18.sp)
+                    SkeletonGrid(columns = 4, rows = 2, hGap = 20.dp, vGap = 24.dp, thumbAspect = 16f / 9f, radius = 4.dp, modifier = Modifier.height(420.dp))
                 }
                 error != null -> item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -121,7 +122,7 @@ fun ChannelScreen(
                     )
                 }
                 else -> items(ui.videos, key = { it.id }) { v ->
-                    VideoCard(v, Modifier.focusKey(v.id)) { onOpenVideo(v) }
+                    VideoCard(v, progress.get(v.id)?.fraction ?: 0f, Modifier.focusKey(v.id)) { onOpenVideo(v) }
                 }
             }
         }
@@ -188,7 +189,7 @@ private fun LiveBanner(live: LiveChannel, modifier: Modifier, onClick: () -> Uni
 }
 
 @Composable
-private fun VideoCard(v: Video, modifier: Modifier, onClick: () -> Unit) {
+private fun VideoCard(v: Video, watched: Float, modifier: Modifier, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         modifier = modifier,
@@ -204,6 +205,10 @@ private fun VideoCard(v: Video, modifier: Modifier, onClick: () -> Unit) {
             }
             typeLabel(v.type)?.let { Badge(it, Modifier.align(Alignment.TopStart).padding(8.dp)) }
             Badge(duration(v.durationSec), Modifier.align(Alignment.BottomEnd).padding(8.dp))
+            // Resume marker: how much of it you've seen, flush along the bottom edge.
+            if (watched > 0f) Box(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x99000000)),
+            ) { Box(Modifier.fillMaxWidth(watched.coerceAtLeast(0.04f)).fillMaxHeight().background(Focus)) }
         }
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text(

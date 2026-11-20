@@ -47,6 +47,8 @@ class VodPlayerViewModel(
     context: Context,
     http: OkHttpClient,
     val video: Video,
+    val channel: io.github.ttvclient.app.channel.ChannelRef,
+    private val progress: VodProgress,
 ) : ViewModel() {
 
     private val streams = TwitchStreamClient(http)
@@ -85,7 +87,7 @@ class VodPlayerViewModel(
                 when (state) {
                     Player.STATE_READY -> { failures = 0; _status.value = VodStatus.Playing }
                     Player.STATE_BUFFERING -> _status.value = VodStatus.Buffering
-                    Player.STATE_ENDED -> _status.value = VodStatus.Ended
+                    Player.STATE_ENDED -> { _status.value = VodStatus.Ended; saveProgress() }
                 }
                 player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { _durationMs.value = it }
             }
@@ -104,8 +106,10 @@ class VodPlayerViewModel(
             }
         })
         viewModelScope.launch {
+            var ticks = 0
             while (true) {
                 _positionMs.value = player.currentPosition
+                if (++ticks % SAVE_EVERY_TICKS == 0 && player.isPlaying) saveProgress()
                 delay(POSITION_TICK_MS)
             }
         }
@@ -113,11 +117,17 @@ class VodPlayerViewModel(
 
     /** Called when the screen becomes visible: loads once, afterwards the video waits paused. */
     fun start() {
-        if (!loaded) load(resumeAtMs = 0, retryDelayMs = 0)
+        // Pick up where it stopped last time, a few seconds earlier so the scene has context.
+        if (!loaded) load(resumeAtMs = ((progress.get(video.id)?.positionMs ?: 0L) - RESUME_REWIND_MS).coerceAtLeast(0), retryDelayMs = 0)
+    }
+
+    private fun saveProgress() {
+        if (loaded) progress.save(video, channel, player.currentPosition, _durationMs.value)
     }
 
     /** Called when the screen is hidden. A VOD can wait, so just pause. */
     fun stop() {
+        saveProgress()
         player.playWhenReady = false
     }
 
@@ -164,6 +174,7 @@ class VodPlayerViewModel(
     }
 
     override fun onCleared() {
+        saveProgress()
         player.release()
     }
 
@@ -171,6 +182,8 @@ class VodPlayerViewModel(
         const val SEEK_BACK_MS = 10_000L
         const val SEEK_FORWARD_MS = 30_000L
         private const val POSITION_TICK_MS = 250L
+        private const val SAVE_EVERY_TICKS = 40 // every ~10 s of playback
+        private const val RESUME_REWIND_MS = 5_000L
 
         /**
          * One scrub step on the timeline. Taps move 10 s; holding a key speeds up (the remote

@@ -1,5 +1,9 @@
 package io.github.ttvclient.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import io.github.ttvclient.chat.HypeTrain
 import io.github.ttvclient.chat.Poll
 import io.github.ttvclient.chat.Prediction
 import io.github.ttvclient.chat.PredictionStatus
@@ -95,6 +100,40 @@ internal fun PredictionCard(p: Prediction, scale: Float, modifier: Modifier = Mo
                 leading = won || (p.status != PredictionStatus.RESOLVED && o.points == p.outcomes.maxOf { it.points } && total > 0),
                 scale = scale,
             )
+        }
+    }
+}
+
+private val Gold = Color(0xFFE8B84A)
+
+/**
+ * A hype train in two short lines: level (it bumps when it changes), and a thin progress bar.
+ * Gold only for a golden train; the clock turns [Signal] in the last minute (a warning).
+ */
+@Composable
+internal fun TrainCard(t: HypeTrain, scale: Float, modifier: Modifier = Modifier) {
+    val left = secondsLeft(t.expiresAtMs, !t.ended)
+    val share = if (t.ended) 1f else if (t.goal > 0) (t.value.toFloat() / t.goal).coerceIn(0f, 1f) else 0f
+    val accent = if (t.golden) Gold else Focus
+    val bump = remember { Animatable(1f) }
+    LaunchedEffect(t.level) {
+        if (bump.value == 1f && t.level == 1) return@LaunchedEffect
+        bump.snapTo(1.35f)
+        bump.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 220f))
+    }
+    Column(modifier.fillMaxWidth().background(PanelRaised, CardShape).padding(horizontal = 10.dp, vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Nivel ${t.level}", Modifier.graphicsLayer { scaleX = bump.value; scaleY = bump.value; transformOrigin = TransformOrigin(0f, 0.5f) },
+                color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp * scale,
+            )
+            Caps(if (t.golden) "Tren dorado" else "Tren de hype", Muted, 11.sp * scale, Modifier.weight(1f).padding(start = 8.dp))
+            if (t.ended) Text("Terminó", color = Muted, fontSize = 12.sp * scale)
+            else left?.let { Text(clock(it), color = if (it < 60) Signal else Ink, fontSize = 13.sp * scale, fontWeight = FontWeight.SemiBold) }
+        }
+        Spacer(Modifier.height(3.dp))
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.08f))) {
+            Box(Modifier.fillMaxWidth(share).height(4.dp).background(accent))
         }
     }
 }

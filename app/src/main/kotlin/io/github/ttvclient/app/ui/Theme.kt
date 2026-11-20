@@ -12,9 +12,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import io.github.ttvclient.app.R
 import java.util.Locale
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.DeviceFontFamilyName
 import androidx.compose.ui.text.font.Font
 
 // «Transmisión»: plum broadcast palette. The magenta signal is reserved for EN VIVO.
@@ -25,23 +25,23 @@ internal val PanelRaised = Color(0xFF25223A)
 internal val ChatBg = Color(0xFF0A0910)
 internal val Ink = Color(0xFFF2F2EE)
 internal val Muted = Color(0xFF9D9AB3)
+/** Rest-state dim for card thumbnails; text stays at full brightness so only the picture recedes. */
+internal val DimScrim = Color(0x38000000)
 internal val Signal = Color(0xFFFF4D8D)
 /** Focus ring and focused-control fill: lavender, distinct from the LIVE magenta. */
 internal val Focus = Color(0xFFB8A8FF)
 
-/**
- * Condensed caps for headings, tags and the lower third. Uses the system's condensed sans until
- * Saira Condensed is bundled in res/font.
- */
-internal val Display: FontFamily = DeviceFontFamilyName("sans-serif-condensed").let { name ->
-    FontFamily(Font(name, FontWeight.Normal), Font(name, FontWeight.Bold))
-}
+/** Barlow Condensed (OFL, see docs/OFL-BarlowCondensed.txt): condensed caps for headings, tags and the lower third. */
+internal val Display: FontFamily = FontFamily(
+    Font(R.font.barlow_condensed_regular, FontWeight.Normal),
+    Font(R.font.barlow_condensed_bold, FontWeight.Bold),
+)
 
-/** The orange signal tag. Only for EN VIVO. */
+/** The signal tag (Bg text on Signal: 6.1:1; Ink on Signal failed AA at 2.8:1). Only for EN VIVO. */
 @Composable
 internal fun LiveTag(text: String, modifier: Modifier = Modifier) {
     Caps(
-        text, Ink, 14.sp,
+        text, Bg, 13.sp,
         modifier.background(Signal, RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
     )
 }

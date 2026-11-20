@@ -37,6 +37,7 @@ import io.github.ttvclient.app.channel.ChannelRef
 import io.github.ttvclient.app.channel.ChannelViewModel
 import io.github.ttvclient.app.player.VodPlayerViewModel
 import io.github.ttvclient.app.ui.ChannelScreen
+import io.github.ttvclient.app.ui.SettingsScreen
 import io.github.ttvclient.app.ui.VodPlayerScreen
 import io.github.ttvclient.chat.VodChatReplay
 import io.github.ttvclient.app.following.FollowingViewModel
@@ -58,6 +59,11 @@ import io.github.ttvclient.app.ui.CategoryScreen
 import io.github.ttvclient.app.categories.CategoriesViewModel
 import io.github.ttvclient.app.categories.CategoryViewModel
 import io.github.ttvclient.app.search.SearchViewModel
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 
 private sealed interface Dest {
     /** Where Back goes; null = Back leaves the app. */
@@ -67,12 +73,12 @@ private sealed interface Dest {
     data object Following : Dest
     data object Search : Dest { override val back: Dest get() = Following }
     data object Categories : Dest { override val back: Dest get() = Following }
+    data object Settings : Dest { override val back: Dest get() = Following }
     data class CategoryDest(val category: io.github.ttvclient.api.Category) : Dest { override val back: Dest get() = Categories }
     data class Player(val channel: String, val chatOnly: Boolean = false, override val back: Dest? = null, val pip: String? = null) : Dest
     data class Channel(val ref: ChannelRef, override val back: Dest = Following) : Dest
-    data class Vod(val video: Video, val channel: Channel) : Dest {
-        override val back: Dest get() = channel
-    }
+    /** [back] is the channel page it was opened from, or Home when picked from "Continuar viendo". */
+    data class Vod(val video: Video, val channel: Channel, override val back: Dest = channel) : Dest
 }
 
 class MainActivity : ComponentActivity() {
@@ -173,7 +179,21 @@ class MainActivity : ComponentActivity() {
             }
 
             MaterialTheme(colorScheme = darkColorScheme()) {
-              Box(Modifier.fillMaxSize()) {
+              Box(
+                Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+                    // OK while the "en vivo" banner is up, in a player: jump to that channel.
+                    val live = banner
+                    val d = dest
+                    val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                    if (live != null && ok && (d is Dest.Player || d is Dest.Vod)) {
+                        if (e.type == KeyEventType.KeyDown) {
+                            dest = Dest.Player(live.login, back = if (d is Dest.Player) d.back else d)
+                            banner = null
+                        }
+                        true
+                    } else false
+                },
+              ) {
                 when (val d = dest) {
                     Dest.Login -> ScopedViewModels(d) {
                         LoginScreen(viewModel { LoginViewModel(app.twitchId, app.session) })
@@ -183,16 +203,22 @@ class MainActivity : ComponentActivity() {
                         val vm = viewModel { FollowingViewModel(app.helix, app.session) }
                         val preview = remember { FocusPreview(app, app.http) }
                         DisposableEffect(preview) { onDispose { preview.release() } }
+                        // Read when Home (re)enters composition, so a VOD just watched shows up at once.
+                        val resume = remember { if (app.settings.showResume) app.vodProgress.recent() else emptyList() }
                         FollowingScreen(
                             vm,
                             preview,
                             account?.login.orEmpty(),
+                            resume = resume,
+                            onResume = { r -> dest = Dest.Vod(r.video, Dest.Channel(r.channel), back = Dest.Following) },
                             onOpen = { dest = Dest.Player(it, back = Dest.Following) },
                             onChannel = { dest = Dest.Channel(it) },
                             onSearch = { dest = Dest.Search },
                             onCategories = { dest = Dest.Categories },
+                            onSettings = { dest = Dest.Settings },
                         )
                     }
+                    Dest.Settings -> SettingsScreen(app.settings, app.vodProgress)
                     Dest.Categories -> {
                         // Activity scope: the query, list and focused tile survive a trip into a category.
                         val vm = viewModel { CategoriesViewModel(app.helix) }
@@ -232,7 +258,7 @@ class MainActivity : ComponentActivity() {
                         PlayerDestination(app, d, maxHeight, onSwap = { to -> dest = Dest.Player(to, back = d.back, pip = d.channel) })
                     }
                 }
-                banner?.let { LiveBanner(it, Modifier.align(Alignment.TopCenter).padding(top = 24.dp)) }
+                banner?.let { LiveBanner(it, dest is Dest.Player || dest is Dest.Vod, BANNER_MS, Modifier.align(Alignment.TopCenter).padding(top = 32.dp)) }
               }
             }
         }
@@ -241,7 +267,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun VodDestination(app: TtvApp, d: Dest.Vod) {
         val ref = d.channel.ref
-        val player = viewModel { VodPlayerViewModel(app, app.http, d.video) }
+        val player = viewModel { VodPlayerViewModel(app, app.http, d.video, d.channel.ref, app.vodProgress) }
         val chat = viewModel {
             val replay = VodChatReplay(ref.login, ref.userId, fetch = { offset ->
                 app.vodChat.page(d.video.id, offset, ref.login, ref.userId)
@@ -257,6 +283,7 @@ class MainActivity : ComponentActivity() {
             d.channel, app.chatClient.connect(d.channel), app.emoteRepository, app.badgeRepository,
             activityFeed = { roomId -> app.channelActivity.watch(roomId) },
             pins = { roomId -> app.pinnedMessages.watch(d.channel, roomId) },
+            sourceChannel = { roomId -> app.helix.profile(roomId)?.let { SourceChannel(it.displayName, it.avatar) } },
         ) }
         val player = if (d.chatOnly) null else viewModel { PlayerViewModel(app, app.http, d.channel, maxHeight) }
         val monitor = remember {

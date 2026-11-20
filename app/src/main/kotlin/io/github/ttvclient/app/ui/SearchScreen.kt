@@ -102,7 +102,7 @@ fun SearchScreen(
                 Spacer(Modifier.width(16.dp))
                 HeaderButton("Reintentar", vm::retry)
             }
-            ui.loading -> Text("Buscando…", color = Muted, fontSize = 18.sp)
+            ui.loading -> SearchSkeleton()
             ui.query.trim().length < SearchViewModel.MIN_CHARS ->
                 Text("Escribe al menos 2 letras del nombre del canal.", color = Muted, fontSize = 16.sp)
             results != null && results.isEmpty() ->

@@ -89,7 +89,7 @@ fun CategoriesScreen(vm: CategoriesViewModel, onOpen: (Category) -> Unit) {
                 Spacer(Modifier.width(16.dp))
                 HeaderButton("Reintentar", vm::retry)
             }
-            ui.loading && ui.categories.isEmpty() -> Text("Cargando…", color = Muted, fontSize = 18.sp)
+            ui.loading && ui.categories.isEmpty() -> SkeletonGrid(columns = 6, rows = 2, hGap = 20.dp, vGap = 24.dp, thumbAspect = 3f / 4f, radius = 6.dp, lines = 2)
             ui.categories.isEmpty() -> Text("Ninguna categoría coincide con \"${ui.query.trim()}\".", color = Muted, fontSize = 16.sp)
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(6),
@@ -169,7 +169,7 @@ fun CategoryScreen(
             ui.error != null && ui.streams.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("No se pudo cargar: ${ui.error}", color = Signal, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
             }
-            ui.loading && ui.streams.isEmpty() -> Text("Cargando…", color = Muted, fontSize = 18.sp)
+            ui.loading && ui.streams.isEmpty() -> SkeletonGrid(columns = 3, rows = 2, hGap = 24.dp, vGap = 32.dp, thumbAspect = 16f / 9f, radius = 8.dp)
             ui.streams.isEmpty() -> Text("Nadie transmite esta categoría ahora mismo.", color = Muted, fontSize = 16.sp)
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(3),

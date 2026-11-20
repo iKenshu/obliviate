@@ -270,6 +270,11 @@ class PlayerViewModel(
             var wasInBreak = false
             var catchUpUntil = 0L
             var behindSince = 0L
+            var stuckSince = 0L
+            var stuckStep = 0
+            var lastPos = -1L
+            var lastPosAt = 0L
+            var frozenStep = 0
             while (true) {
                 delay(1_000)
                 // An ad break buffers far more video than usual, so playback comes out of it 15 s or
@@ -285,6 +290,42 @@ class PlayerViewModel(
                         catchUpUntil = 0
                         if (BuildConfig.DEBUG) Log.w("PlayerDump", "catch up: live offset ${offset}ms after the ad break, seeking to live")
                         seekToLiveEdge()
+                    }
+                }
+                // Safety net for any freeze outside an ad break (for example the stream stays in
+                // "buffering" once a break ends): first jump to the live edge, then start over with
+                // a fresh token. During a break the wait is intended (see PLAYLIST_STUCK_COEFFICIENT).
+                if (!inBreak && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING) {
+                    if (stuckSince == 0L) stuckSince = now
+                    val stuckFor = now - stuckSince
+                    if (stuckStep == 0 && stuckFor > STUCK_SEEK_MS) {
+                        stuckStep = 1
+                        if (BuildConfig.DEBUG) Log.w("PlayerDump", "stuck buffering ${stuckFor}ms, seeking to live")
+                        seekToLiveEdge()
+                    } else if (stuckStep == 1 && stuckFor > STUCK_RELOAD_MS) {
+                        stuckSince = now
+                        stuckStep = 0
+                        if (BuildConfig.DEBUG) Log.w("PlayerDump", "stuck buffering ${stuckFor}ms, reloading the stream")
+                        load(retryDelayMs = 0)
+                    }
+                } else { stuckSince = 0; stuckStep = 0 }
+                // Frozen picture: the state says "playing" but the position stops moving. Seen at the
+                // first backup segment of an ad break (a format switch the decoder never gets past),
+                // with the buffer filling up behind it. Seek to live to make the decoder start over,
+                // and reload if that doesn't unfreeze it. Applies inside ad breaks too.
+                val pos = player.currentPosition
+                if (pos != lastPos || !player.playWhenReady || player.playbackState != Player.STATE_READY) {
+                    lastPos = pos; lastPosAt = now; frozenStep = 0
+                } else {
+                    val frozenFor = now - lastPosAt
+                    if (frozenStep == 0 && frozenFor > FROZEN_SEEK_MS) {
+                        frozenStep = 1
+                        if (BuildConfig.DEBUG) Log.w("PlayerDump", "frozen at ${pos}ms for ${frozenFor}ms, seeking to live")
+                        seekToLiveEdge()
+                    } else if (frozenStep == 1 && frozenFor > FROZEN_RELOAD_MS) {
+                        frozenStep = 0; lastPosAt = now
+                        if (BuildConfig.DEBUG) Log.w("PlayerDump", "frozen at ${pos}ms for ${frozenFor}ms, reloading the stream")
+                        load(retryDelayMs = 0)
                     }
                 }
                 // Speeding up (1.08x) takes minutes to recover a long delay. Past a threshold, skip
@@ -407,6 +448,14 @@ class PlayerViewModel(
 
         /** How long after a break ends we keep checking before giving up. */
         private const val CATCH_UP_WINDOW_MS = 30_000L
+
+        /** Stuck in buffering outside an ad break for this long: seek to live; then reload at the second. */
+        private const val STUCK_SEEK_MS = 8_000L
+        private const val STUCK_RELOAD_MS = 20_000L
+
+        /** Playing but the position hasn't moved for this long: seek to live; then reload at the second. */
+        private const val FROZEN_SEEK_MS = 5_000L
+        private const val FROZEN_RELOAD_MS = 12_000L
 
         /** × the 2 s target duration: about 3 minutes, longer than Twitch's usual ad breaks. */
         const val PLAYLIST_STUCK_COEFFICIENT = 90.0

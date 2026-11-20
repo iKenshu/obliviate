@@ -53,7 +53,7 @@ fun LoginScreen(vm: LoginViewModel) {
         Caps("Directo", Ink, 22.sp, Modifier.align(Alignment.TopStart))
         Box(Modifier.align(Alignment.BottomStart).padding(bottom = 32.dp)) {
             when (val s = state) {
-                LoginState.Loading, LoginState.Done -> Caps("Obteniendo código…", Muted, 22.sp)
+                LoginState.Loading, LoginState.Done -> LoginSkeleton()
                 is LoginState.Error -> LoginError(s.message, vm::start)
                 is LoginState.Code -> CodePanel(s)
             }

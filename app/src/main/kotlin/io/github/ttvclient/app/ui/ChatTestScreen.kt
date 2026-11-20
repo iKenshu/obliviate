@@ -142,6 +142,7 @@ internal fun ChatPanel(
     Column(modifier.background(ChatBg)) {
         // Above the list, not over it: an unfolded pin pushes the chat down instead of covering lines.
         if (pin != null) PinnedCard(pin, pinExpanded, pinFocused, budget, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+        activity?.train?.let { TrainCard(it, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
         activity?.prediction?.let { PredictionCard(it, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
         activity?.poll?.let { PollCard(it, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
         Box(Modifier.weight(1f).fillMaxWidth()) {

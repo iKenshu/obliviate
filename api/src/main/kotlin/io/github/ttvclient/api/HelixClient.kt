@@ -76,6 +76,9 @@ data class Category(val id: String, val name: String, val boxArtTemplate: String
 /** One chat badge image. [urls] are 1x, 2x and 4x (18, 36 and 72 px). */
 data class ChatBadge(val key: String, val title: String, val urls: List<String>)
 
+/** Display name and profile picture of a user. */
+data class UserProfile(val displayName: String, val avatar: String?)
+
 /** Followed channels split for the TV: live ones (most viewers first), then the rest A–Z. */
 data class Following(val live: List<LiveChannel>, val offline: List<FollowedChannel>)
 
@@ -217,6 +220,12 @@ class HelixClient(
                 )
             }
         }
+    }
+
+    /** Name and avatar of any user id, or null when Twitch doesn't know it. */
+    suspend fun profile(userId: String): UserProfile? = session.authorized { account ->
+        val url = "$baseUrl/users".toHttpUrl().newBuilder().addQueryParameter("id", userId).build()
+        get(account, url.toString()).objects("data").firstOrNull()?.let { UserProfile(it.str("display_name") ?: it.req("login"), it.str("profile_image_url")) }
     }
 
     /** Profile picture of the signed-in account, or null if Twitch has none. */

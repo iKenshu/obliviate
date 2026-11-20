@@ -52,6 +52,8 @@ class TtvApp : Application(), SingletonImageLoader.Factory {
             helix.chatBadges(id).map { BadgeImage(it.key, it.title, it.urls) }
         }
     }
+    val settings: AppSettings by lazy { AppSettings(this) }
+    val vodProgress: io.github.ttvclient.app.player.VodProgress by lazy { io.github.ttvclient.app.player.VodProgress(this) }
     val linkPreviews: LinkPreviews by lazy { LinkPreviews(http) }
 
     val twitchId: TwitchIdClient by lazy { TwitchIdClient(http, BuildConfig.TWITCH_CLIENT_ID) }

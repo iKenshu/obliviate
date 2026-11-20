@@ -21,7 +21,7 @@ scripts/perf.sh install | run <canal> | hud 300 | trace 20
 
 ## Probar en el TV por adb
 
-- Ruta de adb: `/opt/homebrew/share/android-commandlinetools/platform-tools/adb`. El TV está en `192.168.1.5:5555` (`adb connect` si no aparece en `adb devices`).
+- Ruta de adb: `/opt/homebrew/share/android-commandlinetools/platform-tools/adb`. El TV estaba en `192.168.1.8:5555` (la IP cambia; confírmala con `adb devices`) (`adb connect` si no aparece en `adb devices`).
 - Lanzar la app con `adb shell monkey -p io.github.ttvclient -c android.intent.category.LEANBACK_LAUNCHER 1`; `am start` con la actividad resuelta falla.
 - Espera a que el inicio termine de cargar antes de mandar teclas (`input keyevent`), o van a la barra lateral.
 - Capturas: `adb exec-out screencap -p > archivo.png`. El video (`SurfaceView`) sale negro en la captura aunque se reproduzca.
@@ -41,5 +41,7 @@ scripts/perf.sh install | run <canal> | hud 300 | trace 20
 Rama de trabajo actual: `redesign-transmision`. Commits cortos con prefijo de área (`Chat:`, `Player:`, `Home:`…). No hacer push ni commit sin que se pida.
 
 ## Notas de diseño
+
+Las decisiones de diseño tomadas (layout de la fila principal, orden de filas, Continuar viendo, banner, Ajustes) están en [docs/design-decisions.md](docs/design-decisions.md). Léelas antes de cambiar el layout del Inicio.
 
 `.impeccable/` guarda estado de la herramienta de diseño y está en `.gitignore`.

@@ -44,4 +44,4 @@ Real followed channels for the current account (13 at time of writing). No users
 4. Lightness is a feature: no screen, animation, or effect that costs playback or chat performance.
 
 ## Accessibility & Inclusion
-TV-distance legibility (minimum ~24 sp body at 1080p), obvious focus state on every focusable element, and overscan-safe margins.
+TV-distance legibility (the UI renders at about 2x density, so 13 sp is the floor for secondary text and 16 sp or more for names and labels; bigger than that makes the UI feel bloated), obvious focus state on every focusable element, and overscan-safe margins.

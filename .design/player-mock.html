@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Reproductor TV - mock</title>
+<style>
+:root{--bg:#0F0E17;--panel:#191726;--raised:#25223A;--chat:#0A0910;--ink:#F2F2EE;--muted:#9D9AB3;--signal:#FF4D8D;--focus:#B8A8FF;--purple:#9147FF;--teal:#3EC9A7;--orange:#FF8A3D}
+*{box-sizing:border-box;margin:0}
+body{background:#000;font-family:system-ui,sans-serif;color:var(--ink);min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px}
+.bar{display:flex;flex-wrap:wrap;gap:18px;font-size:13px;color:var(--muted);justify-content:center}
+.bar b{color:var(--ink);font-weight:600;margin-right:6px}
+.bar button{background:var(--panel);color:var(--ink);border:1px solid #2c2942;border-radius:6px;padding:5px 10px;font:inherit;cursor:pointer;margin-right:4px}
+.bar button.on{background:var(--focus);color:var(--bg);border-color:var(--focus)}
+.stage{width:1280px;height:720px;position:relative;overflow:hidden;background:var(--bg);display:flex;transform-origin:top center}
+.video{position:relative;flex:1;overflow:hidden;background:
+  radial-gradient(ellipse at 30% 60%,#3b5a4a 0,transparent 55%),
+  radial-gradient(ellipse at 75% 30%,#6b4a2e 0,transparent 50%),
+  linear-gradient(160deg,#1c2a3a,#0d1520)}
+.video::after{content:"";position:absolute;left:8%;bottom:8%;width:170px;height:170px;border-radius:12px;background:linear-gradient(135deg,#7d6a58,#3a2f28);box-shadow:0 0 0 2px #0006}
+.vtxt{position:absolute;left:50%;bottom:21%;transform:translateX(-50%);font-size:15px;color:#ddd;text-shadow:0 1px 3px #000}
+/* chat */
+.chat{width:300px;background:var(--chat);padding:27px 24px 27px 12px;display:flex;flex-direction:column;justify-content:flex-end;gap:9px;font-size:14px;line-height:1.35;overflow:hidden}
+.msg{display:block}
+.msg .u{font-weight:600}
+.msg .t{color:#EFEFF1}
+.badge{display:inline-block;width:13px;height:13px;border-radius:3px;margin-right:5px;vertical-align:-2px;background:#555}
+.hl{margin-left:-12px;margin-right:-24px;padding:5px 24px 5px 14px;position:relative}
+.hl::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}
+.hl{background:color-mix(in srgb,var(--c) 14%,transparent)}
+.hl .lbl{display:block;font-size:12px;font-weight:600;color:color-mix(in srgb,var(--c) 60%,white)}
+/* modes */
+.stage.overlay .chat{position:absolute;right:30px;bottom:96px;width:300px;height:330px;background:linear-gradient(to top,#0A0910dd 40%,transparent);padding:0 0 4px 0;border-radius:0;justify-content:flex-end;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 28%)}
+.stage.overlay .hl{margin:0 -6px;padding:5px 6px 5px 12px}
+.stage.hidden .chat{display:none}
+.stage.only .msg:not(.hl){display:none}
+/* controls */
+.ctl{position:absolute;inset:0;pointer-events:none;transition:opacity .2s}
+.stage.noctl .ctl{opacity:0}
+.scrimT{position:absolute;left:0;right:0;top:0;height:200px;background:linear-gradient(#000a,transparent)}
+.scrimB{position:absolute;left:0;right:0;bottom:0;height:180px;background:linear-gradient(transparent,#000b)}
+.now{position:absolute;left:40px;top:34px;display:flex;gap:16px;align-items:center;max-width:620px}
+.av{width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#6b5bd6,#b8a8ff);flex:none}
+.now h2{font-size:26px;font-weight:700;letter-spacing:-.01em}
+.now p{font-size:14px;color:#ddd;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.now .m{font-size:13px;color:var(--muted);margin-top:5px;display:flex;gap:12px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--signal);display:inline-block;margin-right:6px}
+.btns{position:absolute;left:40px;bottom:34px;display:flex;gap:10px;align-items:center}
+.b{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#ddd;font-size:15px}
+.b.f{background:var(--focus);color:var(--bg)}
+.pill{padding:0 16px;height:36px;border-radius:18px;font-size:13px;font-weight:600;display:flex;align-items:center;background:#ffffff1f}
+.ad{position:absolute;top:34px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:9px;background:#000a;padding:7px 14px;border-radius:20px;font-size:13px}
+.stage.adon .ad{display:flex}
+.ad i{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.stage.adon.overlay .ctl,.stage.adon .ad{opacity:1}
+/* side sheet */
+.sheet{position:absolute;right:0;top:0;bottom:0;width:300px;background:#14121f;box-shadow:-20px 0 40px #0008;padding:34px 24px;display:none;flex-direction:column;gap:6px;z-index:5}
+.stage.sheeton .sheet{display:flex}
+.sheet h3{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.row{padding:11px 14px;border-radius:8px;font-size:16px;display:flex;justify-content:space-between;color:#d8d6e6}
+.row.sel{color:var(--ink)}.row.sel::after{content:"actual";font-size:12px;color:var(--muted);align-self:center}
+.row.f{background:var(--focus);color:var(--bg)}.row.f::after{color:var(--bg)}
+</style></head><body>
+<div class="bar">
+ <span><b>Chat</b><button data-m="side" class="on">Lateral</button><button data-m="overlay">Superpuesto</button><button data-m="hidden">Oculto</button></span>
+ <span><b>Filtro</b><button data-f="all" class="on">Todo</button><button data-f="only">Solo destacados</button></span>
+ <span><b>Controles</b><button data-c="on" class="on">Visibles</button><button data-c="off">Ocultos</button></span>
+ <span><b>Extras</b><button id="sheet">Panel de calidad</button><button id="ad">Anuncio omitido</button></span>
+</div>
+<div class="stage" id="st">
+ <div class="video">
+  <div class="vtxt">So fuckin' cute seeing you round your jailbird last night.</div>
+  <div class="ctl">
+   <div class="scrimT"></div><div class="scrimB"></div>
+   <div class="now"><div class="av"></div><div><h2>Squeex</h2><p>I lied im playing the new gta</p>
+     <div class="m"><span><span class="dot"></span>10,0 mil</span><span>Grand Theft Auto VI</span><span>5:52:04</span></div></div></div>
+   <div class="btns"><div class="b f">&#10074;&#10074;</div><div class="b">&#9679;</div><div class="b">HD</div><div class="b">&#9776;</div><div class="b">Aa</div><div class="pill">Ir al vivo</div></div>
+  </div>
+  <div class="ad"><i></i>Anuncio omitido</div>
+ </div>
+ <div class="chat" id="chat"></div>
+ <div class="sheet"><h3>Calidad</h3>
+  <div class="row">Automática</div><div class="row sel f">720p60</div><div class="row">480p</div><div class="row">360p</div><div class="row">Solo audio</div></div>
+</div>
+<script>
+const st=document.getElementById('st'),chat=document.getElementById('chat');
+const M=[
+ ["#e0a050","qal__","omgomg"],["#d6b43c","flip2dip","yeeeees"],["#ff7a7a","jyvu","Cinema"],
+ ["HL","teal","Primer mensaje","hippyliam","HOLY, first time here"],
+ ["#5aa8a0","asttel_","waow"],["#b98cff","mooncatblue","mhm"],
+ ["HL","purple","brocc regaló 5 suscripciones a la comunidad","",""],
+ ["#ff6b9d","AlvinMamba","OOOOOO"],["#ff9a5a","gerzebra","woah"],
+ ["HL","orange","krayzen94 llega en raid con 1.240 espectadores","",""],
+ ["#9ab4ff","BamxOG","holy"],["#ff6a3d","MTersoo","its huge"],["#4fd0ff","biotites","omg its so big"],
+];
+chat.innerHTML=M.map(m=>m[0]==="HL"
+ ? `<div class="msg hl" style="--c:var(--${m[1]})"><span class="lbl">${m[2]}</span>${m[3]?`<span class="u" style="color:#b9a7ff">${m[3]}</span><span class="t">: ${m[4]}</span>`:''}</div>`
+ : `<div class="msg"><span class="badge"></span><span class="u" style="color:${m[0]}">${m[1]}</span><span class="t">: ${m[2]}</span></div>`).join('');
+function on(sel,fn){document.querySelectorAll(sel).forEach(b=>b.onclick=()=>{b.parentNode.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b)})}
+on('[data-m]',b=>{st.classList.remove('overlay','hidden');if(b.dataset.m!=='side')st.classList.add(b.dataset.m)});
+on('[data-f]',b=>st.classList.toggle('only',b.dataset.f==='only'));
+on('[data-c]',b=>st.classList.toggle('noctl',b.dataset.c==='off'));
+for(const [id,cls] of [['sheet','sheeton'],['ad','adon']]){const e=document.getElementById(id);e.onclick=()=>{e.classList.toggle('on');st.classList.toggle(cls)}}
+const f=()=>{const z=Math.min(innerWidth/1300,(innerHeight-90)/720);st.style.zoom=z};f();onresize=f;
+</script></body></html>

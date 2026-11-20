@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Home TV - mock</title>
+<style>
+:root{--bg:#0F0E17;--panel:#191726;--raised:#25223A;--ink:#F2F2EE;--muted:#9D9AB3;--signal:#FF4D8D;--focus:#B8A8FF}
+*{box-sizing:border-box;margin:0}
+body{background:#000;font-family:system-ui,sans-serif;color:var(--ink);display:grid;place-items:center;min-height:100vh}
+.tv{width:1280px;height:720px;background:var(--bg);display:flex;overflow:hidden}
+.side{width:72px;background:var(--panel);display:flex;flex-direction:column;align-items:center;gap:14px;padding:20px 0}
+.av{width:40px;height:40px;border-radius:50%;background:var(--raised)}
+.main{flex:1;padding:24px 36px;overflow:hidden}
+header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+h1{font-size:22px;font-weight:600;flex:1}
+h1 small{font-size:15px;color:var(--muted);font-weight:400;margin-left:12px}
+.icon{width:36px;height:36px;border-radius:50%;background:var(--raised);display:grid;place-items:center;color:var(--muted);font-size:16px}
+.me{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#6b5bd6,#b8a8ff)}
+.lead{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:14px;height:300px;margin-bottom:18px}
+.card{background:var(--panel);border-radius:10px;overflow:hidden;position:relative;display:flex;flex-direction:column;opacity:.75}
+.card.f{opacity:1;outline:3px solid var(--focus);outline-offset:2px}
+.thumb{flex:1;background:linear-gradient(135deg,#2c2745,#1a1830);position:relative;min-height:60px}
+.big{grid-row:span 2}
+.viewers{position:absolute;right:8px;bottom:8px;background:#000b;padding:2px 7px;border-radius:4px;font-size:12px}
+.dot{position:absolute;left:8px;top:8px;width:9px;height:9px;border-radius:50%;background:var(--signal)}
+.meta{padding:9px 12px 11px}
+.name{font-size:15px;font-weight:700}
+.big .name{font-size:20px}
+.cat{font-size:12px;color:var(--muted);margin-top:1px}
+.title{font-size:12px;margin-top:4px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#ddd}
+.f .title{-webkit-line-clamp:unset}
+.dur{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.grid .thumb{height:92px;flex:none}
+</style></head><body>
+<div class="tv">
+ <div class="side"><div class="av"></div><div class="av"></div><div class="av"></div><div class="av"></div><div class="av"></div></div>
+ <div class="main">
+  <header><h1>Inicio<small>12 en vivo</small></h1><div class="icon">⌕</div><div class="me"></div></header>
+  <div class="lead">
+   <div class="card big f"><div class="thumb"><span class="dot"></span><span class="viewers">12,4 K · 3 h 12 min</span></div>
+    <div class="meta"><div class="name">Squeex</div><div class="cat">Just Chatting</div><div class="title">Título completo del stream, que al estar enfocado se muestra entero sin cortarse en dos líneas</div></div></div>
+   <div class="card"><div class="thumb"><span class="dot"></span><span class="viewers">3,1 K · 1 h 40 min</span></div><div class="meta"><div class="name">Canal B</div><div class="cat">Valorant</div></div></div>
+   <div class="card"><div class="thumb"><span class="dot"></span><span class="viewers">980 · 45 min</span></div><div class="meta"><div class="name">Canal C</div><div class="cat">Minecraft</div></div></div>
+  </div>
+  <div class="grid" id="g"></div>
+ </div>
+</div>
+<script>
+const n=["Canal D","Canal E","Canal F","Canal G"],c=["IRL","Fortnite","Música","Arte"];
+g.innerHTML=n.map((x,i)=>`<div class="card"><div class="thumb"><span class="dot"></span><span class="viewers">${(i+1)*412} · ${i+1} h</span></div><div class="meta"><div class="name">${x}</div><div class="cat">${c[i]}</div><div class="title">Título del stream en dos líneas máximo para mantener la rejilla ordenada</div></div></div>`).join("");
+const f=()=>document.querySelector(".tv").style.zoom=Math.min(innerWidth/1280,innerHeight/720);f();onresize=f;</script></body></html>

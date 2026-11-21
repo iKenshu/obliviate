@@ -129,7 +129,7 @@ private fun SingleEmote(emote: Emote, height: Dp, budget: AnimationBudget?, allo
  * Ticking them together caps redraws at [fps] no matter how many emotes animate.
  */
 object EmoteClock {
-    @Volatile var fps: Int = 20
+    @Volatile var fps: Int = 15
     internal val tick = mutableIntStateOf(0)
     private val subscribers = AtomicInteger()
 

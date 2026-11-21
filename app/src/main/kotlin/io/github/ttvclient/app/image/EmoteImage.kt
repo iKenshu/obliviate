@@ -43,8 +43,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * Caps how many animated emotes play at once. Each animated emote on screen holds a slot while
  * it is composed; when none are free it is drawn from its static URL instead. Animated images
  * cost a decode per frame, which is what kills cheap TV SoCs.
+ * [recent] is how many of the newest chat messages may animate at all: the eye follows the bottom
+ * of the chat, so older lines would only burn slots.
  */
-class AnimationBudget(@Volatile var max: Int) {
+class AnimationBudget(@Volatile var max: Int, @Volatile var recent: Int = Int.MAX_VALUE) {
     private val inUse = AtomicInteger()
     val active: Int get() = inUse.get()
 
@@ -82,17 +84,18 @@ fun EmoteImage(
     budget: AnimationBudget?,
     modifier: Modifier = Modifier,
     overlays: List<Emote> = emptyList(),
+    animate: Boolean = true,
 ) {
     val width = height * maxOf(emote.aspectRatio, overlays.maxOfOrNull { it.aspectRatio } ?: 0f)
     Box(modifier.size(width, height), contentAlignment = Alignment.Center) {
-        SingleEmote(emote, height, budget)
-        overlays.forEach { SingleEmote(it, height, budget) }
+        SingleEmote(emote, height, budget, animate)
+        overlays.forEach { SingleEmote(it, height, budget, animate) }
     }
 }
 
 @Composable
-private fun SingleEmote(emote: Emote, height: Dp, budget: AnimationBudget?) {
-    val animate = remember(emote.id, budget) { AnimationSlot(budget, emote.animated) }.granted
+private fun SingleEmote(emote: Emote, height: Dp, budget: AnimationBudget?, allowed: Boolean) {
+    val animate = remember(emote.id, budget, allowed) { AnimationSlot(budget, emote.animated && allowed) }.granted
     val density = LocalDensity.current
     val heightPx = with(density) { height.roundToPx() }.coerceAtLeast(1)
     val widthPx = (heightPx * emote.aspectRatio).toInt().coerceAtLeast(1)
@@ -221,8 +224,8 @@ private fun AnimatedEmote(request: ImageRequest, widthPx: Int, heightPx: Int, de
  * shared [EmoteClock] when [budget] has a free slot; otherwise shows the first frame.
  */
 @Composable
-fun ChatImage(url: String, maxWidth: Dp, height: Dp, budget: AnimationBudget?, description: String, modifier: Modifier = Modifier) {
-    val animate = remember(url, budget) { AnimationSlot(budget, wants = true) }.granted
+fun ChatImage(url: String, maxWidth: Dp, height: Dp, budget: AnimationBudget?, description: String, modifier: Modifier = Modifier, allowed: Boolean = true) {
+    val animate = remember(url, budget, allowed) { AnimationSlot(budget, wants = allowed) }.granted
     val ctx = LocalPlatformContext.current
     val density = LocalDensity.current
     val maxWpx = with(density) { maxWidth.roundToPx() }.coerceAtLeast(1)

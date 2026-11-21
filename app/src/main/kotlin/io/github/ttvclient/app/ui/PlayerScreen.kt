@@ -73,6 +73,8 @@ fun PlayerScreen(
     chatBudget: AnimationBudget,
     now: NowInfo? = null,
     pip: PipHost? = null,
+    /** Opens the channel page (its videos); null until the channel is known. */
+    onVideos: (() -> Unit)? = null,
 ) {
     val stats by player.stats.collectAsStateWithLifecycle()
     val messages by chat.messages.collectAsStateWithLifecycle()
@@ -144,6 +146,8 @@ fun PlayerScreen(
             Icons.Pip, "Segundo canal", pip.channel,
             if (pip.channel != null) listOf("Intercambiar", "Cerrar") else emptyList(), selected = -1, on = pip.channel != null,
         ) else null,
+    ) + listOfNotNull(
+        if (onVideos != null) Control(Icons.Videos, VIDEOS_LABEL) else null,
     ) + listOfNotNull(if (pin != null) Control(Icons.Pin, "Mensaje fijado", on = pinOpen) else null)
     LaunchedEffect(controls.size) { if (focused > controls.lastIndex) focused = controls.lastIndex }
     fun choose(control: Int, choice: Int) = when (control) {
@@ -160,6 +164,7 @@ fun PlayerScreen(
             i == 0 -> player.togglePause()
             i == 1 -> player.goLive()
             i == 5 -> showHud = !showHud
+            c.label == VIDEOS_LABEL -> onVideos?.invoke()
             pip != null && i == PIP_INDEX -> pickerOpen = true
             else -> { pinOpen = !pinOpen; pinTouched++ }
         }
@@ -354,6 +359,7 @@ internal fun PreviewSurface(exo: ExoPlayer) {
 private const val CONTROLS_IDLE_MS = 5_000L
 /** Position of the second-channel button in the control bar (right after the stats button). */
 private const val PIP_INDEX = 6
+private const val VIDEOS_LABEL = "VODs"
 /** How long a new pin stays unfolded before it collapses to one line. */
 private const val PIN_OPEN_MS = 8_000L
 

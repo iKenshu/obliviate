@@ -54,7 +54,7 @@ private val EmoteHeight: TextUnit = 24.sp
 private val BadgeHeight: TextUnit = 18.sp
 
 @Composable
-fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = Modifier, scale: Float = 1f, showName: Boolean = true) {
+fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = Modifier, scale: Float = 1f, showName: Boolean = true, recent: Boolean = true) {
     val emoteHeight = EmoteHeight * scale
     val badgeHeight = BadgeHeight * scale
     val badgeHeightDp = with(LocalDensity.current) { badgeHeight.toDp() }
@@ -63,7 +63,7 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
         ChatTextStyle.copy(fontSize = ChatTextStyle.fontSize * scale, lineHeight = ChatTextStyle.lineHeight * scale)
     }
     // Built once per message (and text size); LazyColumn keys keep this from rerunning on new arrivals.
-    val (text, inline) = remember(message, scale, badgeHeight, showName) {
+    val (text, inline) = remember(message, scale, badgeHeight, showName, recent) {
         val inline = HashMap<String, InlineTextContent>()
         val nameColor = Color(message.nameColor)
         val annotated = buildAnnotatedString {
@@ -95,6 +95,7 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
                                 overlays = seg.overlays,
                                 height = emoteHeightDp,
                                 budget = budget,
+                                animate = recent,
                                 modifier = Modifier.fillMaxSize().wrapContentSize(),
                             )
                         }
@@ -132,6 +133,7 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
                 height = GifHeight * scale,
                 budget = budget,
                 description = "GIF",
+                allowed = recent,
                 modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(4.dp)),
             )
         }

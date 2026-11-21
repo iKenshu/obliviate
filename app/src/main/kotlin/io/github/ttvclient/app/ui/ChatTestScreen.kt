@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -153,8 +154,9 @@ internal fun ChatPanel(
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(messages.asReversed(), key = { it.id }, contentType = { 0 }) { m ->
-                    ChatLine(m, budget, Modifier.padding(vertical = 3.dp), textScale)
+                // A Boolean, not the index, goes to ChatLine: only the one line crossing the edge recomposes per batch.
+                itemsIndexed(messages.asReversed(), key = { _, m -> m.id }, contentType = { _, _ -> 0 }) { i, m ->
+                    ChatLine(m, budget, Modifier.padding(vertical = 3.dp), textScale, recent = i < budget.recent)
                 }
             }
             if (messages.isEmpty()) {

@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // Separate budgets so a screen full of grid emotes can't starve the chat (and vice versa).
-    private val chatBudget = AnimationBudget(max = 12)
+    private val chatBudget = AnimationBudget(max = 12, recent = 10)
     private val gridBudget = AnimationBudget(max = 8)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
         // opens that channel's player directly (what scripts/perf.sh uses); without it the app
         // opens the followed list, or the sign-in screen when there's no account.
         val channel = intent.getStringExtra("channel")?.takeIf { it.isNotBlank() }
+        intent.getIntExtra("chatRecent", -1).takeIf { it >= 0 }?.let { chatBudget.recent = it }
         intent.getIntExtra("chatAnim", -1).takeIf { it >= 0 }?.let { chatBudget.max = it }
         intent.getIntExtra("gridAnim", -1).takeIf { it >= 0 }?.let { gridBudget.max = it }
         intent.getIntExtra("animFps", -1).takeIf { it > 0 }?.let { EmoteClock.fps = it }
@@ -255,7 +256,9 @@ class MainActivity : ComponentActivity() {
                     }
                     is Dest.Vod -> ScopedViewModels(d) { VodDestination(app, d) }
                     is Dest.Player -> ScopedViewModels(d) {
-                        PlayerDestination(app, d, maxHeight, onSwap = { to -> dest = Dest.Player(to, back = d.back, pip = d.channel) })
+                        PlayerDestination(app, d, maxHeight,
+                            onSwap = { to -> dest = Dest.Player(to, back = d.back, pip = d.channel) },
+                            onVideos = { ref -> dest = Dest.Channel(ref, back = d.back ?: Dest.Following) })
                     }
                 }
                 banner?.let { LiveBanner(it, dest is Dest.Player || dest is Dest.Vod, BANNER_MS, Modifier.align(Alignment.TopCenter).padding(top = 32.dp)) }
@@ -278,7 +281,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun PlayerDestination(app: TtvApp, d: Dest.Player, maxHeight: Int, onSwap: (String) -> Unit) {
+    private fun PlayerDestination(app: TtvApp, d: Dest.Player, maxHeight: Int, onSwap: (String) -> Unit, onVideos: (ChannelRef) -> Unit) {
         val vm = viewModel { ChatViewModel(
             d.channel, app.chatClient.connect(d.channel), app.emoteRepository, app.badgeRepository,
             activityFeed = { roomId -> app.channelActivity.watch(roomId) },
@@ -324,7 +327,8 @@ class MainActivity : ComponentActivity() {
             onSwap = { pipChannel?.let(onSwap) },
             onClose = { pipChannel = null },
         )
-        if (player != null) PlayerScreen(player, vm, perf, chatBudget, now, pip)
+        if (player != null) PlayerScreen(player, vm, perf, chatBudget, now, pip,
+            onVideos = now?.live?.let { l -> { onVideos(ChannelRef(l.userId, l.login, l.displayName, now?.avatarUrl)) } })
         else ChatTestScreen(vm, perf, chatBudget, gridBudget)
     }
 }

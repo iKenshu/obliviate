@@ -29,6 +29,14 @@ val localProps = Properties().also { props ->
 fun releaseProp(key: String): String? =
     localProps.getProperty("release.$key") ?: System.getenv("RELEASE_" + key.replace(Regex("([A-Z])"), "_$1").uppercase())
 
+// Stability reports: ./gradlew :app:assembleRelease -Pcompose.reports  ->  app/build/compose-reports
+composeCompiler {
+    if (providers.gradleProperty("compose.reports").isPresent) {
+        reportsDestination = layout.buildDirectory.dir("compose-reports")
+        metricsDestination = layout.buildDirectory.dir("compose-reports")
+    }
+}
+
 android {
     namespace = "io.github.ttvclient.app"
     compileSdk = 35
@@ -80,6 +88,8 @@ dependencies {
     implementation(project(":stream"))
     implementation(libs.coroutines.android)
     implementation(libs.androidx.core.ktx)
+    // Installs the baseline profile (ours + Compose/Media3 libraries') on sideloaded builds, where Play is not there to do it.
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

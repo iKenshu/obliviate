@@ -1,0 +1,5 @@
+# Hand-written baseline profile: whole app packages, hot at startup (Home, rails, player, chat).
+# Compose, Media3 and OkHttp ship their own profiles; profileinstaller merges them at install.
+# Regenerate from a real run with a Macrobenchmark module if the app changes a lot.
+HSPLio/github/ttvclient/**;->**(**)**
+Lio/github/ttvclient/**;

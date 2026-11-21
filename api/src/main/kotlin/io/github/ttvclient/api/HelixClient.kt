@@ -16,6 +16,7 @@ data class LiveChannel(
     val startedAt: String,
     /** Template with {width} and {height}; see [thumbnail]. */
     val thumbnailTemplate: String,
+    val profileImageUrl: String? = null,
 ) {
     fun thumbnail(width: Int, height: Int): String =
         thumbnailTemplate.replace("{width}", width.toString()).replace("{height}", height.toString())
@@ -98,9 +99,9 @@ class HelixClient(
         val offline = pages(account, "channels/followed", "user_id" to account.userId)
             .map { FollowedChannel(it.req("broadcaster_id"), it.req("broadcaster_login"), it.req("broadcaster_name")) }
             .filter { it.userId !in liveIds }
-        val avatars = profileImages(account, offline.map { it.userId })
+        val avatars = profileImages(account, live.map { it.userId } + offline.map { it.userId })
         Following(
-            live = live.sortedByDescending { it.viewerCount },
+            live = live.map { it.copy(profileImageUrl = avatars[it.userId]) }.sortedByDescending { it.viewerCount },
             offline = offline.map { it.copy(profileImageUrl = avatars[it.userId]) }.sortedBy { it.displayName.lowercase() },
         )
     }

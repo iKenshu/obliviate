@@ -152,11 +152,12 @@ class ApiTest {
                 ok("""{"data":[{"broadcaster_id":"2","broadcaster_login":"big","broadcaster_name":"Big"},{"broadcaster_id":"3","broadcaster_login":"zed","broadcaster_name":"zed"}],"pagination":{"cursor":"c1"},"total":4}"""),
                 ok("""{"data":[{"broadcaster_id":"1","broadcaster_login":"small","broadcaster_name":"Small"},{"broadcaster_id":"4","broadcaster_login":"amy","broadcaster_name":"Amy"}],"pagination":{},"total":4}"""),
             ),
-            "GET /helix/users" to listOf(ok("""{"data":[{"id":"3","profile_image_url":"https://img/zed.png"},{"id":"4","profile_image_url":"https://img/amy.png"}]}""")),
+            "GET /helix/users" to listOf(ok("""{"data":[{"id":"1","profile_image_url":"https://img/small.png"},{"id":"2","profile_image_url":"https://img/big.png"},{"id":"3","profile_image_url":"https://img/zed.png"},{"id":"4","profile_image_url":"https://img/amy.png"}]}""")),
         )
         val f = helix(TwitchSession(idClient(), InMemoryTokenStore(oldAccount))).following()
 
         assertEquals(listOf("big", "small"), f.live.map { it.login })
+        assertEquals(listOf("https://img/big.png", "https://img/small.png"), f.live.map { it.profileImageUrl })
         assertEquals("https://x/live_user_big-440x248.jpg", f.live.first().thumbnail(440, 248))
         assertEquals(
             listOf(FollowedChannel("4", "amy", "Amy", "https://img/amy.png"), FollowedChannel("3", "zed", "zed", "https://img/zed.png")),
@@ -165,7 +166,7 @@ class ApiTest {
         val follows = requests.filter { it.requestUrl!!.encodedPath == "/helix/channels/followed" }.map { it.requestUrl!! }
         assertEquals(listOf(null, "c1"), follows.map { it.queryParameter("after") })
         assertTrue(follows.all { it.queryParameter("user_id") == "42" && it.queryParameter("first") == "100" })
-        assertEquals(listOf("3", "4"), requests.single { it.requestUrl!!.encodedPath == "/helix/users" }.requestUrl!!.queryParameterValues("id"))
+        assertEquals(listOf("1", "2", "3", "4"), requests.single { it.requestUrl!!.encodedPath == "/helix/users" }.requestUrl!!.queryParameterValues("id"))
     }
 
     @Test fun `search maps live flag, avatar and game and sends the query`() = runBlocking {

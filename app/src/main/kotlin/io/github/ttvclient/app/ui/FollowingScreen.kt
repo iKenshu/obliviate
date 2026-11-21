@@ -83,7 +83,7 @@ import java.util.TimeZone
 
 private const val PREVIEW_DELAY_MS = 1_200L
 private val LEAD_HEIGHT = 360.dp
-private val RAIL_WIDTH = 124.dp
+private val RAIL_WIDTH = 64.dp
 
 internal enum class CardSize { Regular, Lead, Compact }
 
@@ -126,7 +126,7 @@ fun FollowingScreen(
     val target = vm.lastFocused ?: following?.live?.firstOrNull()?.login ?: ui.popular.firstOrNull()?.login
         ?: following?.offline?.firstOrNull()?.login
     val railIndex = following?.offline?.indexOfFirst { it.login == target } ?: -1
-    val rail = rememberLazyListState(initialFirstVisibleItemIndex = (railIndex - 3).coerceAtLeast(0))
+    val rail = rememberLazyListState(initialFirstVisibleItemIndex = if (railIndex < 0) 0 else (railIndex + (following?.live?.size ?: 0) - 3).coerceAtLeast(0))
     val cardFocus = remember { FocusRequester() }
     val accountFocus = remember { FocusRequester() }
     var accountOpen by remember { mutableStateOf(false) }
@@ -143,12 +143,14 @@ fun FollowingScreen(
         .onFocusChanged { if (it.isFocused) vm.lastFocused = login }
 
     Row(Modifier.fillMaxSize().background(Bg)) {
-        if (!following?.offline.isNullOrEmpty()) {
-            OfflineRail(
-                channels = following!!.offline,
+        if (following != null && (following.live.isNotEmpty() || following.offline.isNotEmpty())) {
+            FollowingRail(
+                live = following.live,
+                offline = following.offline,
                 state = rail,
-                itemModifier = { c -> Modifier.channel(c.login) },
-                onOpen = { c -> onChannel(ChannelRef(c.userId, c.login, c.displayName, c.profileImageUrl)) },
+                offlineModifier = { c -> Modifier.channel(c.login) },
+                onOpenLive = { c -> onOpen(c.login) },
+                onOpenOffline = { c -> onChannel(ChannelRef(c.userId, c.login, c.displayName, c.profileImageUrl)) },
             )
         }
 
@@ -261,50 +263,60 @@ fun FollowingScreen(
 private fun LazyGridScope.fullRow(key: String, content: @Composable () -> Unit) =
     item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 
+/** Every followed channel, live first: live ones in colour with a Signal ring, offline ones greyed out. */
 @Composable
-private fun OfflineRail(
-    channels: List<FollowedChannel>,
+private fun FollowingRail(
+    live: List<LiveChannel>,
+    offline: List<FollowedChannel>,
     state: androidx.compose.foundation.lazy.LazyListState,
-    itemModifier: (FollowedChannel) -> Modifier,
-    onOpen: (FollowedChannel) -> Unit,
+    offlineModifier: (FollowedChannel) -> Modifier,
+    onOpenLive: (LiveChannel) -> Unit,
+    onOpenOffline: (FollowedChannel) -> Unit,
 ) {
-    // Name of the focused avatar and its y in the window; the pill is drawn outside the lazy list so it isn't clipped.
-    var tip by remember { mutableStateOf<Pair<String, Int>?>(null) }
-    // The panel bleeds to the edge but its content starts 48 dp in (5% overscan-safe).
+    // Name, live flag and window y of the focused avatar; the pill is drawn outside the lazy list so it isn't clipped.
+    var tip by remember { mutableStateOf<Triple<String, Boolean, Int>?>(null) }
     Box(Modifier.width(RAIL_WIDTH).zIndex(1f)) {
-    Column(
-        Modifier.width(RAIL_WIDTH).fillMaxHeight().background(Panel).padding(start = 48.dp, end = 12.dp, top = 27.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Caps("No en vivo", Muted, 14.sp)
-        Spacer(Modifier.height(12.dp))
-        LazyColumn(
-            state = state,
-            modifier = Modifier.fillMaxWidth().weight(1f),
+        Column(
+            Modifier.width(RAIL_WIDTH).fillMaxHeight().background(Panel).padding(top = 27.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(channels, key = { "off-${it.userId}" }) { c ->
-                RailAvatar(c, itemModifier(c), onFocus = { y -> tip = c.displayName to y }, onBlur = { if (tip?.first == c.displayName) tip = null }) { onOpen(c) }
+            LazyColumn(
+                state = state,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // Live avatars carry no focus-restore modifier: the same channel already has a card in the grid.
+                items(live, key = { "on-${it.userId}" }) { c ->
+                    RailAvatar(c.displayName, c.profileImageUrl, true, Modifier,
+                        onFocus = { y -> tip = Triple(c.displayName, true, y) },
+                        onBlur = { if (tip?.first == c.displayName) tip = null }) { onOpenLive(c) }
+                }
+                items(offline, key = { "off-${it.userId}" }) { c ->
+                    RailAvatar(c.displayName, c.profileImageUrl, false, offlineModifier(c),
+                        onFocus = { y -> tip = Triple(c.displayName, false, y) },
+                        onBlur = { if (tip?.first == c.displayName) tip = null }) { onOpenOffline(c) }
+                }
             }
         }
-    }
-    tip?.let { (name, y) ->
-        Column(
-            Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
-                .offset { IntOffset(RAIL_WIDTH.roundToPx() + 8.dp.roundToPx(), y - 8.dp.roundToPx()) }
-                .clip(RoundedCornerShape(10.dp)).background(PanelRaised).padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("OK para ver sus videos", color = Muted, fontSize = 13.sp, maxLines = 1)
+        tip?.let { (name, isLive, y) ->
+            Column(
+                Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
+                    .offset { IntOffset(RAIL_WIDTH.roundToPx() + 8.dp.roundToPx(), y - 8.dp.roundToPx()) }
+                    .clip(RoundedCornerShape(10.dp)).background(PanelRaised).padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(if (isLive) "OK para ver el directo" else "OK para ver sus videos", color = Muted, fontSize = 13.sp, maxLines = 1)
+            }
         }
-    }
     }
 }
 
 @Composable
-private fun RailAvatar(c: FollowedChannel, modifier: Modifier, onFocus: (Int) -> Unit, onBlur: () -> Unit, onClick: () -> Unit) {
+private fun RailAvatar(
+    name: String, imageUrl: String?, live: Boolean, modifier: Modifier, onFocus: (Int) -> Unit, onBlur: () -> Unit, onClick: () -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
     var y by remember { mutableStateOf(0) }
     Surface(
@@ -318,17 +330,19 @@ private fun RailAvatar(c: FollowedChannel, modifier: Modifier, onFocus: (Int) ->
             focusedContainerColor = PanelRaised,
         ),
         border = ClickableSurfaceDefaults.border(
+            border = if (live) Border(BorderStroke(2.dp, Signal), inset = 0.dp, shape = CircleShape) else Border.None,
             focusedBorder = Border(BorderStroke(3.dp, Focus), inset = 0.dp, shape = CircleShape),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f),
     ) {
+        val colour = live || focused
         AsyncImage(
-            model = c.profileImageUrl,
-            contentDescription = c.displayName,
-            modifier = Modifier.fillMaxSize().clip(CircleShape).alpha(if (focused) 1f else 0.7f),
+            model = imageUrl,
+            contentDescription = name,
+            modifier = Modifier.fillMaxSize().clip(CircleShape).alpha(if (colour) 1f else 0.7f),
             contentScale = ContentScale.Crop,
             // Offline reads as desaturated; colour comes back on focus.
-            colorFilter = if (focused) null else Grayscale,
+            colorFilter = if (colour) null else Grayscale,
         )
     }
 }

@@ -467,7 +467,7 @@ internal fun LiveCard(
         ) {
             AsyncImage(
                 // Twitch refreshes previews every few minutes; a new query per load fetches the current one.
-                model = if (size == CardSize.Lead) c.thumbnail(640, 360) else c.thumbnail(440, 248) + "?t=${loadedAt / 60_000}",
+                model = (if (size == CardSize.Lead) c.thumbnail(640, 360) else c.thumbnail(440, 248)) + "?t=${loadedAt / 60_000}",
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,

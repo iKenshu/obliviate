@@ -39,13 +39,6 @@ import io.github.ttvclient.emotes.Emote
 import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Caps how many animated emotes play at once. Each animated emote on screen holds a slot while
- * it is composed; when none are free it is drawn from its static URL instead. Animated images
- * cost a decode per frame, which is what kills cheap TV SoCs.
- * [recent] is how many of the newest chat messages may animate at all: the eye follows the bottom
- * of the chat, so older lines would only burn slots.
- */
 class AnimationBudget(@Volatile var max: Int, @Volatile var recent: Int = Int.MAX_VALUE) {
     private val inUse = AtomicInteger()
     val active: Int get() = inUse.get()
@@ -73,10 +66,6 @@ private class AnimationSlot(private val budget: AnimationBudget?, wants: Boolean
     }
 }
 
-/**
- * Draws one emote at [height], decoding at exactly the on-screen pixel size, plus any zero-width
- * [overlays] centered on top of it.
- */
 @Composable
 fun EmoteImage(
     emote: Emote,
@@ -120,14 +109,6 @@ private fun SingleEmote(emote: Emote, height: Dp, budget: AnimationBudget?, allo
     }
 }
 
-/**
- * One clock for every animated emote on screen.
- *
- * Left alone, each animated drawable invalidates on its own frame schedule, and every
- * invalidation redraws the whole window (~5 ms UI + ~10 ms RenderThread on a Realtek TV SoC).
- * A handful of emotes with unaligned frame delays pushes that to 40–60 full redraws per second.
- * Ticking them together caps redraws at [fps] no matter how many emotes animate.
- */
 object EmoteClock {
     @Volatile var fps: Int = 30
     internal val tick = mutableIntStateOf(0)
@@ -136,7 +117,6 @@ object EmoteClock {
     internal fun subscribe() = subscribers.incrementAndGet()
     internal fun unsubscribe() = subscribers.decrementAndGet()
 
-    /** Run from the activity's composition; ticks only while some emote is animating. */
     suspend fun run() {
         while (true) {
             delay(1000L / fps.coerceIn(1, 60))
@@ -157,7 +137,6 @@ private class FrameSource(private val drawable: Drawable, width: Int, height: In
 
     init {
         drawable.callback = null
-        // Fit the drawable's intrinsic size inside the bitmap, centered.
         val iw = drawable.intrinsicWidth.takeIf { it > 0 } ?: width
         val ih = drawable.intrinsicHeight.takeIf { it > 0 } ?: height
         val scale = minOf(width / iw.toFloat(), height / ih.toFloat())
@@ -173,14 +152,19 @@ private class FrameSource(private val drawable: Drawable, width: Int, height: In
     fun start() = (drawable as? Animatable)?.start()
     fun stop() = (drawable as? Animatable)?.stop()
 
-    private var lastTick = -1
+    private var lastTick: Int? = null
 
-    /** Renders at most once per [tick], so instances sharing this source cost one draw per tick. */
-    fun render(tick: Int = -1): ImageBitmap {
-        if (tick != -1 && tick == lastTick) return image
-        lastTick = tick
+    fun render(): ImageBitmap {
         bitmap.eraseColor(0)
         drawable.draw(canvas)
+        return image
+    }
+
+    fun renderForTick(tick: Int): ImageBitmap {
+        if (tick != lastTick) {
+            lastTick = tick
+            render()
+        }
         return image
     }
 }
@@ -194,7 +178,7 @@ private fun AnimatedEmote(request: ImageRequest, widthPx: Int, heightPx: Int, de
         // FrameSource draws on a software canvas, which throws on a HARDWARE bitmap. An "animated"
         // emote can still decode to a single still frame (a BitmapDrawable), so never allow those.
         val soft = request.newBuilder().allowHardware(false).build()
-        SharedFrames.peek(key)?.let { frames = SharedFrames.acquire(key) { it }; return@LaunchedEffect }
+        SharedFrames.acquireIfPresent(key)?.let { frames = it; return@LaunchedEffect }
         val image = (ctx.imageLoader.execute(soft) as? SuccessResult)?.image ?: return@LaunchedEffect
         val create = { FrameSource(image.asDrawable(ctx.resources), widthPx, heightPx) }
         frames = SharedFrames.acquire(key, create)
@@ -222,15 +206,11 @@ private fun AnimatedEmote(request: ImageRequest, widthPx: Int, heightPx: Int, de
                 val f = frames ?: return@drawBehind
                 // Reading the tick here invalidates only this node's draw, never recomposition.
                 val tick = EmoteClock.tick.intValue
-                drawImage(f.render(tick), dstSize = IntSize(size.width.toInt(), size.height.toInt()))
+                drawImage(f.renderForTick(tick), dstSize = IntSize(size.width.toInt(), size.height.toInt()))
             },
     )
 }
 
-/**
- * One FrameSource per (url, size), shared by every instance of that emote: the animation decodes
- * and renders once per tick however many times the emote is on screen.
- */
 private object SharedFrames {
     private class Entry(val source: FrameSource, var refs: Int)
     private val map = HashMap<String, Entry>()
@@ -241,7 +221,7 @@ private object SharedFrames {
         return e.source
     }
 
-    @Synchronized fun peek(key: String): FrameSource? = map[key]?.source
+    @Synchronized fun acquireIfPresent(key: String): FrameSource? = map[key]?.also { it.refs++ }?.source
 
     @Synchronized fun release(key: String) {
         val e = map[key] ?: return
@@ -249,10 +229,6 @@ private object SharedFrames {
     }
 }
 
-/**
- * A chat GIF or link image, fit inside [maxWidth] × [height] and left-aligned. Animates on the
- * shared [EmoteClock] when [budget] has a free slot; otherwise shows the first frame.
- */
 @Composable
 fun ChatImage(url: String, maxWidth: Dp, height: Dp, budget: AnimationBudget?, description: String, modifier: Modifier = Modifier, allowed: Boolean = true) {
     val animate = remember(url, budget, allowed) { AnimationSlot(budget, wants = allowed) }.granted

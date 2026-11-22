@@ -3,7 +3,6 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// Java 17 bytecode, built by whatever JDK runs Gradle (no separate JDK 17 install needed).
 java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
@@ -19,7 +18,6 @@ dependencies {
     testImplementation(libs.coroutines.test)
 }
 
-// Live tests hit 7TV/BTTV/FFZ; run with: ./gradlew :emotes:test -PliveTests
 tasks.test {
     if (!project.hasProperty("liveTests")) exclude("**/*LiveTest*")
     listOf("channel", "twitchId").forEach { k -> project.findProperty(k)?.let { systemProperty(k, it) } }

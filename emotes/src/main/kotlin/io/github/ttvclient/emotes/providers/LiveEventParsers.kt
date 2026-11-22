@@ -10,9 +10,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/** What a 7TV `emote_set.update` did to one emote of the set. */
 internal sealed interface SevenTvChange {
-    /** [emote] may lack its `data` (file list); the caller then fetches it by id. */
     data class Add(val emote: SevenTvClient.ActiveEmoteDto) : SevenTvChange
     data class Remove(val id: String) : SevenTvChange
 }
@@ -46,7 +44,6 @@ internal fun parseSevenTvDispatch(text: String, setId: String): List<SevenTvChan
     return out
 }
 
-/** BetterTTV socket message for [channelKey] (`twitch:<id>`): `emote_create`, `emote_update`, `emote_delete`. */
 internal fun parseBttvEvent(text: String, channelKey: String, bttv: BttvClient): EmoteChange? {
     val root = runCatching { EmoteJson.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
     val data = root["data"] as? JsonObject ?: return null
@@ -65,6 +62,5 @@ internal fun parseBttvEvent(text: String, channelKey: String, bttv: BttvClient):
     }
 }
 
-/** The server's first message on a 7TV EventAPI connection (`op` 1). */
 internal fun isSevenTvHello(text: String): Boolean =
     runCatching { EmoteJson.parseToJsonElement(text).jsonObject["op"]?.jsonPrimitive?.intOrNull == 1 }.getOrDefault(false)

@@ -49,7 +49,6 @@ class VodChatTest {
         assertEquals(listOf(TwitchEmoteRange("25", 6, 11)), m.twitchEmotes)
     }
 
-    /** Fake chat: one message every second from 0 to [end]; pages hold 5 and start at the asked second. */
     private fun fakeChat(end: Int, calls: MutableList<Int>): suspend (Int) -> List<ReplayComment> = { from ->
         calls += from
         (from..minOf(from + 4, end)).map { s ->
@@ -67,7 +66,6 @@ class VodChatTest {
                 .filterIsInstance<ChatEvent.Message>().collect { got += it.message.id }
         }
         advanceTimeBy(100)
-        // Backlog: the 10 s before the playhead, already due.
         assertEquals((20..30).map { "m$it" }, got)
         got.clear()
         pos.value = 33_500L
@@ -97,7 +95,7 @@ class VodChatTest {
         val pos = MutableStateFlow(0L)
         val calls = mutableListOf<Int>()
         val job = launch { VodChatReplay("c", "1", fakeChat(3, calls)).events(pos).collect { } }
-        pos.value = 60_000L - 1 // not a seek: step forward in small increments
+        pos.value = 60_000L - 1
         repeat(60) { advanceTimeBy(250) }
         val before = calls.size
         repeat(40) { advanceTimeBy(250) }

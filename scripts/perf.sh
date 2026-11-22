@@ -29,7 +29,6 @@ case "${1:-}" in
     out=traces/perfhud-$(date +%Y%m%d-%H%M%S).csv
     adb logcat -c
     echo "Capturing PerfHud for ${secs}s -> $out"
-    # macOS has no `timeout`; run logcat in the background and stop it after $secs.
     adb logcat -v raw -s PerfHud:I > "$out.raw" &
     pid=$!
     sleep "$secs"

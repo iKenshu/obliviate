@@ -60,7 +60,6 @@ class IrcParserTest {
     }
 
     @Test fun emotePositionsAreCodePointsNotUtf16() {
-        // "😀 Kappa": the emoji is 2 UTF-16 chars but 1 code point; Twitch says 2-6.
         val text = "😀 Kappa"
         val ranges = ChatMessage.parseEmotes("25:2-6", text)
         assertEquals(1, ranges.size)

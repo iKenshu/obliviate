@@ -47,8 +47,6 @@ import io.github.ttvclient.app.image.AnimationBudget
 import io.github.ttvclient.app.image.EmoteImage
 import io.github.ttvclient.emotes.Segment
 
-// 1.3× line height keeps wrapped lines of one message visibly together; lines holding an emote
-// grow on their own to fit the placeholder, so plain-text lines stay tight.
 private val ChatTextStyle = TextStyle(color = Color(0xFFEFEFF1), fontSize = 16.sp, lineHeight = 21.sp)
 private val EmoteHeight: TextUnit = 24.sp
 private val BadgeHeight: TextUnit = 18.sp
@@ -62,7 +60,6 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
     val style = remember(scale) {
         ChatTextStyle.copy(fontSize = ChatTextStyle.fontSize * scale, lineHeight = ChatTextStyle.lineHeight * scale)
     }
-    // Built once per message (and text size); LazyColumn keys keep this from rerunning on new arrivals.
     val (text, inline) = remember(message, scale, badgeHeight, showName, recent) {
         val inline = HashMap<String, InlineTextContent>()
         val nameColor = Color(message.nameColor)
@@ -111,7 +108,6 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
         return
     }
     val hasBody = message.segments.isNotEmpty()
-    // Highlights span the whole chat width, not just the text, so every event band lines up.
     Column(if (highlight != null) modifier.fillMaxWidth().highlighted(Color(highlight.accent)) else modifier) {
         if (highlight != null) {
             val labelStyle = remember(highlight.accent, scale) {
@@ -124,7 +120,6 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
             }
             BasicText(highlight.label, style = labelStyle, modifier = if (hasBody) Modifier.padding(bottom = 2.dp) else Modifier)
         }
-        // Gifts and raids usually come without a message: then the label is the whole line.
         if (hasBody || highlight == null) BasicText(text = text, style = style, inlineContent = inline)
         message.gifUrls.forEach { url ->
             ChatImage(
@@ -143,10 +138,6 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
 
 private val LinkColor = Color(0xFFBF94FF)
 
-/**
- * Tinted background and a 3 dp accent bar on the left, drawn in one pass behind the content:
- * no extra layout nodes or intrinsic measurement, which matters on low-end TVs.
- */
 private fun Modifier.highlighted(accent: Color): Modifier {
     val background = accent.copy(alpha = 0.14f)
     return drawBehind {
@@ -174,11 +165,6 @@ private fun AnnotatedString.Builder.appendStyled(text: String, style: SpanStyle?
     if (style != null) withStyle(style) { append(text) } else append(text)
 }
 
-/**
- * Minimal link preview: the image for image/Gyazo links, otherwise host + page title with a
- * small thumbnail. Nothing is drawn until the link resolves, and links that yield neither a
- * title nor an image stay text-only.
- */
 @Composable
 private fun LinkPreviewCard(url: String, budget: AnimationBudget, scale: Float) {
     val previews = (LocalContext.current.applicationContext as TtvApp).linkPreviews

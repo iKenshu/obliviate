@@ -54,7 +54,7 @@ object MessageTokenizer {
             if (emote == null) {
                 pendingText.append(word)
             } else if (emote.zeroWidth && canOverlay(out, pendingText)) {
-                pendingText.setLength(0) // drop the spaces between base and overlay
+                pendingText.setLength(0)
                 val base = out.removeAt(out.lastIndex) as Segment.EmoteSegment
                 out += base.copy(overlays = base.overlays + emote)
             } else {

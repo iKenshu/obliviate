@@ -4,10 +4,6 @@ import android.content.Context
 import io.github.ttvclient.api.Account
 import io.github.ttvclient.api.TokenStore
 
-/**
- * Keeps the account in app-private SharedPreferences. Other apps can't read it, and
- * `allowBackup="false"` keeps it out of cloud backups.
- */
 class PrefsTokenStore(context: Context) : TokenStore {
     private val prefs = context.getSharedPreferences("twitch_account", Context.MODE_PRIVATE)
 

@@ -45,8 +45,7 @@ class EmoteRepository(
     private val ffz: FfzClient = FfzClient(http),
     private val live: EmoteLiveUpdates = EmoteLiveUpdates(http),
 ) {
-    /** The channel's emotes per provider, kept so a live change can re-merge with the right priority. */
-    private val channelLists = HashMap<EmoteProvider, List<Emote>>()
+    private val channelEmotesByProvider = HashMap<EmoteProvider, List<Emote>>()
 
     private val _map = MutableStateFlow(EmoteMap.EMPTY)
     val map: StateFlow<EmoteMap> = _map.asStateFlow()
@@ -59,28 +58,28 @@ class EmoteRepository(
         private set
 
     suspend fun loadGlobal() = coroutineScope {
-        val s = async { fetch(EmoteProvider.SEVENTV, EmoteScope.GLOBAL) { seventv.global() } }
-        val b = async { fetch(EmoteProvider.BTTV, EmoteScope.GLOBAL) { bttv.global() } }
-        val f = async { fetch(EmoteProvider.FFZ, EmoteScope.GLOBAL) { ffz.global() } }
+        val s = async { fetchIsolated(EmoteProvider.SEVENTV, EmoteScope.GLOBAL) { seventv.global() } }
+        val b = async { fetchIsolated(EmoteProvider.BTTV, EmoteScope.GLOBAL) { bttv.global() } }
+        val f = async { fetchIsolated(EmoteProvider.FFZ, EmoteScope.GLOBAL) { ffz.global() } }
         val merged = EmoteMap.merge(f.await(), b.await(), s.await())
         _map.update { EmoteMap(global = merged, channel = it.channel) }
     }
 
     suspend fun loadChannel(twitchUserId: String) = coroutineScope {
         val s = async {
-            fetch(EmoteProvider.SEVENTV, EmoteScope.CHANNEL) {
+            fetchIsolated(EmoteProvider.SEVENTV, EmoteScope.CHANNEL) {
                 seventv.channel(twitchUserId).also { sevenTvChannelSetId = it.emoteSetId }.emotes
             }
         }
-        val b = async { fetch(EmoteProvider.BTTV, EmoteScope.CHANNEL) { bttv.channel(twitchUserId) } }
-        val f = async { fetch(EmoteProvider.FFZ, EmoteScope.CHANNEL) { ffz.channel(twitchUserId) } }
+        val b = async { fetchIsolated(EmoteProvider.BTTV, EmoteScope.CHANNEL) { bttv.channel(twitchUserId) } }
+        val f = async { fetchIsolated(EmoteProvider.FFZ, EmoteScope.CHANNEL) { ffz.channel(twitchUserId) } }
         val ffzEmotes = f.await()
         val bttvEmotes = b.await()
         val sevenTvEmotes = s.await()
-        synchronized(channelLists) {
-            channelLists[EmoteProvider.FFZ] = ffzEmotes
-            channelLists[EmoteProvider.BTTV] = bttvEmotes
-            channelLists[EmoteProvider.SEVENTV] = sevenTvEmotes
+        synchronized(channelEmotesByProvider) {
+            channelEmotesByProvider[EmoteProvider.FFZ] = ffzEmotes
+            channelEmotesByProvider[EmoteProvider.BTTV] = bttvEmotes
+            channelEmotesByProvider[EmoteProvider.SEVENTV] = sevenTvEmotes
             publishChannel()
         }
     }
@@ -93,29 +92,28 @@ class EmoteRepository(
         live.changes(twitchUserId, sevenTvChannelSetId).collect { apply(it) }
     }
 
-    internal fun apply(change: EmoteChange) = synchronized(channelLists) {
+    internal fun apply(change: EmoteChange) = synchronized(channelEmotesByProvider) {
         when (change) {
             is EmoteChange.Added -> {
                 val p = change.emote.provider
-                channelLists[p] = channelLists[p].orEmpty().filterNot { it.id == change.emote.id } + change.emote
+                channelEmotesByProvider[p] = channelEmotesByProvider[p].orEmpty().filterNot { it.id == change.emote.id } + change.emote
             }
             is EmoteChange.Removed ->
-                channelLists[change.provider] = channelLists[change.provider].orEmpty().filterNot { it.id == change.id }
+                channelEmotesByProvider[change.provider] = channelEmotesByProvider[change.provider].orEmpty().filterNot { it.id == change.id }
         }
         publishChannel()
     }
 
     private fun publishChannel() {
         val merged = EmoteMap.merge(
-            channelLists[EmoteProvider.FFZ].orEmpty(),
-            channelLists[EmoteProvider.BTTV].orEmpty(),
-            channelLists[EmoteProvider.SEVENTV].orEmpty(),
+            channelEmotesByProvider[EmoteProvider.FFZ].orEmpty(),
+            channelEmotesByProvider[EmoteProvider.BTTV].orEmpty(),
+            channelEmotesByProvider[EmoteProvider.SEVENTV].orEmpty(),
         )
         _map.update { EmoteMap(global = it.global, channel = merged) }
     }
 
-    /** One provider failing (down, rate-limited, schema change) must not take the others down. */
-    private suspend fun fetch(p: EmoteProvider, scope: EmoteScope, block: suspend () -> List<Emote>): List<Emote> {
+    private suspend fun fetchIsolated(p: EmoteProvider, scope: EmoteScope, block: suspend () -> List<Emote>): List<Emote> {
         val result = runCatching { block() }
         result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
         val emotes = result.getOrElse { emptyList() }

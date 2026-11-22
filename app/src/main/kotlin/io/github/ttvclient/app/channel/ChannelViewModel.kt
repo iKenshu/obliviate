@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** Enough to open a channel page from anywhere (followed list, player, search later). */
 data class ChannelRef(
     val userId: String,
     val login: String,
@@ -26,16 +25,10 @@ data class ChannelRef(
 data class ChannelUi(
     val loading: Boolean = true,
     val videos: List<Video> = emptyList(),
-    /** Non-null while the channel is live: the page offers "watch live" first. */
     val live: LiveChannel? = null,
     val error: String? = null,
 )
 
-/**
- * One channel's page: its videos, newest first, and whether it is live. Lives at activity scope so
- * the list and the focused video survive a trip into the VOD player; [show] reloads only when the
- * channel changes.
- */
 class ChannelViewModel(private val helix: HelixClient) : ViewModel() {
 
     private val _ui = MutableStateFlow(ChannelUi())
@@ -44,7 +37,6 @@ class ChannelViewModel(private val helix: HelixClient) : ViewModel() {
     var channel: ChannelRef? = null
         private set
 
-    /** Id of the last focused video (or [LIVE_KEY]), to put focus back after the player. */
     var lastFocused: String? = null
 
     private var job: Job? = null

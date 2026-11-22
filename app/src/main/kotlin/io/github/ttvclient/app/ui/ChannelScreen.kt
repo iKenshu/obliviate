@@ -57,10 +57,6 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 
-/**
- * A channel's page: header with "watch live" while it is on air, then its videos as a grid,
- * newest first. OK on a video opens it with the chat replay.
- */
 @Composable
 fun ChannelScreen(
     vm: ChannelViewModel,
@@ -70,7 +66,6 @@ fun ChannelScreen(
 ) {
     LaunchedEffect(channel.userId) { vm.show(channel) }
     val ui by vm.ui.collectAsStateWithLifecycle()
-    // Read when the screen (re)enters composition, so coming back from a VOD shows the new position.
     val progress = (androidx.compose.ui.platform.LocalContext.current.applicationContext as io.github.ttvclient.app.TtvApp).vodProgress
     val target = vm.lastFocused
         ?: if (ui.live != null) ChannelViewModel.LIVE_KEY else ui.videos.firstOrNull()?.id
@@ -156,7 +151,6 @@ private fun ChannelHeader(channel: ChannelRef, live: LiveChannel?, count: Int?) 
     }
 }
 
-/** Full-width card at the top while the channel is on air; OK opens the live player. */
 @Composable
 private fun LiveBanner(live: LiveChannel, modifier: Modifier, onClick: () -> Unit) {
     Card(
@@ -199,13 +193,11 @@ private fun VideoCard(v: Video, watched: Float, modifier: Modifier, onClick: () 
         scale = CardDefaults.scale(focusedScale = 1.06f),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
-            // Still-recording broadcasts have no thumbnail yet.
             v.thumbnail(320, 180)?.let {
                 AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             typeLabel(v.type)?.let { Badge(it, Modifier.align(Alignment.TopStart).padding(8.dp)) }
             Badge(duration(v.durationSec), Modifier.align(Alignment.BottomEnd).padding(8.dp))
-            // Resume marker: how much of it you've seen, flush along the bottom edge.
             if (watched > 0f) Box(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x99000000)),
             ) { Box(Modifier.fillMaxWidth(watched.coerceAtLeast(0.04f)).fillMaxHeight().background(Focus)) }
@@ -249,7 +241,7 @@ private fun PlainButton(label: String, onClick: () -> Unit, modifier: Modifier =
 private fun typeLabel(type: String): String? = when (type) {
     "highlight" -> "Destacado"
     "upload" -> "Subido"
-    else -> null // past broadcasts are the norm; no tag
+    else -> null
 }
 
 internal fun duration(sec: Int): String =

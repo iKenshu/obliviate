@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -37,7 +38,13 @@ class VodChatClient(
 ) {
     suspend fun page(videoId: String, offsetSec: Int, channel: String, roomId: String?): List<ReplayComment> =
         withContext(Dispatchers.IO) {
-            val body = buildJsonObject { put("query", query(videoId, offsetSec)) }.toString()
+            val body = buildJsonObject {
+                put("query", QUERY)
+                putJsonObject("variables") {
+                    put("id", videoId)
+                    put("offset", offsetSec.coerceAtLeast(0))
+                }
+            }.toString()
             val req = Request.Builder().url(url).header("Client-ID", clientId).post(body.toRequestBody(JSON)).build()
             val text = http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) throw IOException("GQL HTTP ${resp.code}")
@@ -52,15 +59,10 @@ class VodChatClient(
         private val JSON = "application/json".toMediaType()
         private val json = Json { ignoreUnknownKeys = true }
 
-        private fun query(videoId: String, offsetSec: Int): String {
-            // Video IDs are numeric; anything else would break out of the query string.
-            require(videoId.all { it.isDigit() }) { "bad video id $videoId" }
-            return "{ video(id: \"$videoId\") { comments(contentOffsetSeconds: ${offsetSec.coerceAtLeast(0)}) { edges { node { " +
-                "id contentOffsetSeconds createdAt commenter { id login displayName } " +
-                "message { userColor userBadges { setID version } fragments { text emote { emoteID } } } } } } } }"
-        }
+        private const val QUERY = "query(\$id: ID!, \$offset: Int!) { video(id: \$id) { comments(contentOffsetSeconds: \$offset) { edges { node { " +
+            "id contentOffsetSeconds createdAt commenter { id login displayName } " +
+            "message { userColor userBadges { setID version } fragments { text emote { emoteID } } } } } } } }"
 
-        /** Turns a GQL response into messages, oldest first. Emote fragments become emote ranges. */
         internal fun parse(text: String, channel: String, roomId: String?): List<ReplayComment> {
             val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { throw IOException("not JSON: ${text.take(200)}") }
             val video = (root["data"] as? JsonObject)?.get("video") as? JsonObject
@@ -142,10 +144,8 @@ class VodChatReplay(
         emit(ChatEvent.Joined)
         val pending = ArrayDeque<ReplayComment>()
         val seen = LinkedHashSet<String>()
-        /** Second the next page starts at; null = (re)start from the playhead. */
-        var next: Int? = null
-        /** Pages in a row that brought nothing new; past the end of the chat this keeps growing. */
-        var stale = 0
+        var nextPageStartSec: Int? = null
+        var emptyPagesInRow = 0
         var lastPos = -1L
         var retryAt = 0L
         var clock = 0L
@@ -154,17 +154,16 @@ class VodChatReplay(
             val pos = positionMs.value
             val seeked = lastPos >= 0 && (pos < lastPos - SEEK_BACK_MS || pos > lastPos + SEEK_FORWARD_MS)
             if (seeked) {
-                pending.clear(); seen.clear(); next = null; stale = 0; retryAt = 0
+                pending.clear(); seen.clear(); nextPageStartSec = null; emptyPagesInRow = 0; retryAt = 0
                 emit(ChatEvent.ClearChat(null))
             }
             lastPos = pos
 
-            // Keep some chat ahead of the playhead. A few pages per tick at most.
             var fetches = 0
-            while (stale < MAX_STALE && clock >= retryAt && fetches < MAX_FETCHES_PER_TICK) {
+            while (emptyPagesInRow < MAX_EMPTY_PAGES && clock >= retryAt && fetches < MAX_FETCHES_PER_TICK) {
                 val haveUntil = pending.lastOrNull()?.offsetMs ?: -1
-                if (next != null && haveUntil > pos + PREFETCH_MS) break
-                val from = next ?: ((pos / 1000).toInt() - BACKLOG_SEC).coerceAtLeast(0)
+                if (nextPageStartSec != null && haveUntil > pos + PREFETCH_MS) break
+                val from = nextPageStartSec ?: ((pos / 1000).toInt() - BACKLOG_SEC).coerceAtLeast(0)
                 val page = try {
                     fetch(from)
                 } catch (e: CancellationException) {
@@ -178,15 +177,11 @@ class VodChatReplay(
                 val newOnes = page.filter { seen.add(it.message.id) }
                 while (seen.size > MAX_SEEN) seen.remove(seen.first())
                 pending.addAll(newOnes)
-                stale = if (newOnes.isEmpty()) stale + 1 else 0
+                emptyPagesInRow = if (newOnes.isEmpty()) emptyPagesInRow + 1 else 0
                 val last = page.lastOrNull()?.let { (it.offsetMs / 1000).toInt() }
-                // Pages start at or just before the requested second, so asking again at the last
-                // second seen continues the chat. If that doesn't move forward (a whole page in
-                // one busy second, or the end of the chat), step one second.
-                next = if (last != null && last > from) last else from + 1
+                nextPageStartSec = if (last != null && last > from) last else from + 1
             }
 
-            // After a start, seek or stall many messages are due at once: show only the newest.
             val due = pending.count { it.offsetMs <= pos }
             repeat((due - BACKLOG_MESSAGES).coerceAtLeast(0)) { pending.removeFirst() }
             while (pending.isNotEmpty() && pending.first().offsetMs <= pos) {
@@ -205,8 +200,7 @@ class VodChatReplay(
         const val BACKLOG_MESSAGES = 40
         const val RETRY_MS = 3_000L
         const val MAX_SEEN = 4_000
-        /** Past the last message every page is old news; stop asking until the next seek. */
-        const val MAX_STALE = 5
+        const val MAX_EMPTY_PAGES = 5
         const val MAX_FETCHES_PER_TICK = 3
     }
 }

@@ -20,7 +20,6 @@ sealed interface ChatEvent {
     data object Connecting : ChatEvent
     data object Joined : ChatEvent
     data class Disconnected(val reason: String, val retryInMs: Long) : ChatEvent
-    /** ROOMSTATE gives us the broadcaster's Twitch ID without needing Helix/auth. */
     data class RoomState(val channel: String, val roomId: String) : ChatEvent
     data class Message(val message: ChatMessage) : ChatEvent
     data class Notice(val text: String) : ChatEvent
@@ -32,8 +31,6 @@ sealed interface ChatEvent {
 /**
  * Read-only Twitch chat over IRC-on-WebSocket. Uses the anonymous `justinfan` login,
  * which needs no OAuth. Reconnects with exponential backoff until the collector cancels.
- *
- * Writing to chat later needs a real `PASS oauth:<token>` with the `chat:edit` scope.
  */
 class TwitchChatClient(
     private val http: OkHttpClient,
@@ -45,7 +42,6 @@ class TwitchChatClient(
         val chan = channel.lowercase().removePrefix("#")
         var attempt = 0
         send(ChatEvent.Connecting)
-        // Best effort and bounded: a slow or failing history service must not delay live chat.
         history?.let { load ->
             val old = try { withTimeoutOrNull(HISTORY_TIMEOUT_MS) { load(chan) } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             old?.forEach { send(ChatEvent.Message(it)) }

@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** A chat badge image. [key] is `setId/version`, as in the IRC `badges` tag. */
 data class BadgeImage(val key: String, val title: String, val urls: List<String>) {
-    /** Badges are square. Reuses the emote pipeline (sizing, caching) with a fixed 18 px 1x size. */
     val asEmote: Emote = Emote(
         code = title.ifEmpty { key },
         id = "badge:$key",
@@ -47,8 +46,7 @@ class BadgeRepository(
     private val userBadges: UserBadgeClient? = null,
     private val source: suspend (broadcasterId: String?) -> List<BadgeImage>,
 ) {
-    // FFZ + BTTV by Twitch user id (bulk, loaded once); 7TV filled in per chatter as they speak.
-    @Volatile private var bulk: Map<String, List<BadgeImage>> = emptyMap()
+    @Volatile private var ffzBttvBadgesByUser: Map<String, List<BadgeImage>> = emptyMap()
     private val sevenTv = java.util.concurrent.ConcurrentHashMap<String, List<BadgeImage>>()
     private val sevenTvAsked = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val sevenTvGate = kotlinx.coroutines.sync.Semaphore(3)
@@ -56,7 +54,7 @@ class BadgeRepository(
     /** Third-party badges known for [userId] right now (FFZ, BTTV, 7TV), without any network call. */
     fun extraFor(userId: String?): List<BadgeImage> {
         if (userId == null) return emptyList()
-        return bulk[userId].orEmpty() + sevenTv[userId].orEmpty()
+        return ffzBttvBadgesByUser[userId].orEmpty() + sevenTv[userId].orEmpty()
     }
 
     /** Looks up [userId]'s 7TV badge once. Later messages from them pick it up; failures are silent. */
@@ -72,7 +70,7 @@ class BadgeRepository(
         val client = userBadges ?: return
         val ffz = runCatching { client.ffz() }.also { it.exceptionOrNull()?.let { e -> if (e is kotlinx.coroutines.CancellationException) throw e } }.getOrDefault(emptyMap())
         val bttv = runCatching { client.bttv() }.also { it.exceptionOrNull()?.let { e -> if (e is kotlinx.coroutines.CancellationException) throw e } }.getOrDefault(emptyMap())
-        bulk = (ffz.keys + bttv.keys).associateWith { ffz[it].orEmpty() + bttv[it].orEmpty() }
+        ffzBttvBadgesByUser = (ffz.keys + bttv.keys).associateWith { ffz[it].orEmpty() + bttv[it].orEmpty() }
     }
 
     private val _map = MutableStateFlow(BadgeMap.EMPTY)
@@ -83,7 +81,7 @@ class BadgeRepository(
     private var globalLoaded = false
 
     suspend fun loadGlobal() {
-        if (bulk.isEmpty()) loadBulk()
+        if (ffzBttvBadgesByUser.isEmpty()) loadBulk()
         if (globalLoaded) return
         val list = fetch(null) ?: return
         globalLoaded = true
@@ -97,17 +95,16 @@ class BadgeRepository(
         _map.value = BadgeMap(global, channel)
     }
 
-    // Shared Chat: badge sets of the other channels whose messages show up in this room.
-    private val sources = java.util.concurrent.ConcurrentHashMap<String, Map<String, BadgeImage>>()
+    private val channelBadgeSets = java.util.concurrent.ConcurrentHashMap<String, Map<String, BadgeImage>>()
 
     /** Loads [broadcasterId]'s badge set for Shared Chat messages; the room's own set is untouched. */
     suspend fun loadSource(broadcasterId: String) {
-        if (sources.containsKey(broadcasterId)) return
-        fetch(broadcasterId)?.let { list -> sources[broadcasterId] = list.associateBy { it.key } }
+        if (channelBadgeSets.containsKey(broadcasterId)) return
+        fetch(broadcasterId)?.let { list -> channelBadgeSets[broadcasterId] = list.associateBy { it.key } }
     }
 
     /** Global badges plus [broadcasterId]'s own, or null until [loadSource] has finished. */
-    fun sourceMap(broadcasterId: String): BadgeMap? = sources[broadcasterId]?.let { BadgeMap(global, it) }
+    fun sourceMap(broadcasterId: String): BadgeMap? = channelBadgeSets[broadcasterId]?.let { BadgeMap(global, it) }
 
     private suspend fun fetch(id: String?): List<BadgeImage>? {
         val r = runCatching { source(id) }

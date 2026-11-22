@@ -24,23 +24,15 @@ import androidx.tv.material3.Text
 import io.github.ttvclient.api.LiveChannel
 import io.github.ttvclient.app.player.FocusPreview
 
-/**
- * What the live player needs to offer a second channel in a corner window. The window is muted and
- * capped in quality; the main player keeps the audio, the chat and the ad filtering.
- */
 class PipHost(
-    /** Login shown in the window, or null when closed. */
     val channel: String?,
     val preview: FocusPreview,
-    /** Live channels to choose from, best first. */
     val candidates: suspend () -> List<LiveChannel>,
     val onPick: (String) -> Unit,
-    /** Make the window's channel the main one (and the main one the window). */
     val onSwap: () -> Unit,
     val onClose: () -> Unit,
 )
 
-/** The corner window: the second channel's picture and its name, with no audio. */
 @Composable
 internal fun PipWindow(login: String, preview: FocusPreview, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(6.dp)
@@ -55,7 +47,6 @@ internal fun PipWindow(login: String, preview: FocusPreview, modifier: Modifier 
     }
 }
 
-/** Pick the second channel: followed ones that are live now, or the most watched when none are. */
 @Composable
 internal fun PipPicker(channels: List<LiveChannel>?, index: Int, modifier: Modifier = Modifier) {
     Column(modifier.width(440.dp).background(Color(0xF0202024), RoundedCornerShape(8.dp)).padding(vertical = 12.dp)) {
@@ -64,7 +55,6 @@ internal fun PipPicker(channels: List<LiveChannel>?, index: Int, modifier: Modif
             channels == null -> Text("Buscando canales en vivo…", Modifier.padding(18.dp), color = Muted, fontSize = 16.sp)
             channels.isEmpty() -> Text("No se encontraron canales en vivo.", Modifier.padding(18.dp), color = Muted, fontSize = 16.sp)
             else -> {
-                // A window of rows around the selection: the list is never longer than the picker.
                 val first = (index - VISIBLE / 2).coerceIn(0, (channels.size - VISIBLE).coerceAtLeast(0))
                 channels.drop(first).take(VISIBLE).forEachIndexed { i, c ->
                     val on = first + i == index

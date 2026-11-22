@@ -17,18 +17,14 @@ import java.util.Locale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Font
 
-// «Transmisión»: plum broadcast palette. The magenta signal is reserved for EN VIVO.
 internal val Bg = Color(0xFF0F0E17)
 internal val Panel = Color(0xFF191726)
 internal val PanelRaised = Color(0xFF25223A)
-/** Chat column beside the video: near-black so it recedes next to the letterboxed picture. */
 internal val ChatBg = Color(0xFF0A0910)
 internal val Ink = Color(0xFFF2F2EE)
 internal val Muted = Color(0xFF9D9AB3)
-/** Rest-state dim for card thumbnails; text stays at full brightness so only the picture recedes. */
 internal val DimScrim = Color(0x38000000)
 internal val Signal = Color(0xFFFF4D8D)
-/** Focus ring and focused-control fill: lavender, distinct from the LIVE magenta. */
 internal val Focus = Color(0xFFB8A8FF)
 
 /** Barlow Condensed (OFL, see docs/OFL-BarlowCondensed.txt): condensed caps for headings, tags and the lower third. */
@@ -37,7 +33,6 @@ internal val Display: FontFamily = FontFamily(
     Font(R.font.barlow_condensed_bold, FontWeight.Bold),
 )
 
-/** The signal tag (Bg text on Signal: 6.1:1; Ink on Signal failed AA at 2.8:1). Only for EN VIVO. */
 @Composable
 internal fun LiveTag(text: String, modifier: Modifier = Modifier) {
     Caps(

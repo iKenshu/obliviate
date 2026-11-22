@@ -44,46 +44,31 @@ data class UiMessage(
     val id: String,
     val userId: String?,
     val name: String,
-    /** Badges drawn before the name, in Twitch's order. */
     val badges: List<Emote> = emptyList(),
-    /** ARGB, already adjusted to be readable on a dark background. */
     val nameColor: Int,
     val isAction: Boolean,
     val segments: List<Segment>,
-    /** GIPHY GIFs sent with the message, drawn under the text. */
     val gifUrls: List<String> = emptyList(),
-    /** First link in the message, previewed under the text (not for GIF messages). */
     val previewUrl: String? = null,
-    /** Sub, gift, raid, announcement or first message: drawn with an accent and a label. */
     val highlight: UiHighlight? = null,
 )
 
-/** The channel a Shared Chat message was sent from: its name and avatar. */
 data class SourceChannel(val name: String, val avatarUrl: String?)
 
-/** The pinned message: [line] is the full tokenized text, [preview] the plain text for the collapsed row. */
 @Immutable
 data class UiPin(val line: UiMessage, val author: String, val authorColor: Int, val preview: String, val pinnedBy: String?)
 
-/**
- * Turns chat events into display lines. [events] is the live IRC feed
- * ([TwitchChatClient.connect]) or a VOD's chat replay ([io.github.ttvclient.chat.VodChatReplay]).
- */
 class ChatViewModel(
     val channel: String,
     private val events: Flow<ChatEvent>,
     private val emotes: EmoteRepository,
     private val badges: BadgeRepository,
-    /** Live polls and predictions for a channel's room id; null for VODs. */
     private val activityFeed: ((roomId: String) -> Flow<ActivityUpdate>)? = null,
-    /** Live pinned-message feed for a channel's room id; null for VODs. */
     private val pins: ((roomId: String) -> Flow<PinnedMessage?>)? = null,
-    /** Who a Shared Chat room id is; null for VODs, where there is no shared chat. */
     private val sourceChannel: (suspend (roomId: String) -> SourceChannel?)? = null,
 ) : ViewModel() {
 
     private val _messages = MutableStateFlow<List<UiMessage>>(emptyList())
-    /** Oldest first, capped at [MAX_MESSAGES]. */
     val messages: StateFlow<List<UiMessage>> = _messages.asStateFlow()
 
     private val _status = MutableStateFlow("connecting")
@@ -97,12 +82,10 @@ class ChatViewModel(
 
     private val _activity = MutableStateFlow(ChannelActivity())
     private var activityJob: Job? = null
-    /** The poll and prediction running now; a finished one stays [RESULT_MS] so the result can be read. */
     val activity: StateFlow<ChannelActivity> = _activity.asStateFlow()
 
     private val rawPin = MutableStateFlow<PinnedMessage?>(null)
     private var pinJob: Job? = null
-    /** The channel's pinned message, drawn as a labeled chat line above the list; null when none. */
     val pin: StateFlow<UiPin?> = combine(rawPin, emotes.map) { p, map -> p?.toUi(map) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -124,10 +107,6 @@ class ChatViewModel(
         }
     }
 
-    /**
-     * Clears what a finished poll or resolved prediction showed after [RESULT_MS]. An "active" one is
-     * also dropped shortly after its own deadline, in case the closing message never arrived.
-     */
     private fun scheduleExpiry(u: ActivityUpdate) {
         when (u) {
             is ActivityUpdate.PollUpdate -> {
@@ -146,8 +125,6 @@ class ChatViewModel(
             is ActivityUpdate.TrainUpdate -> {
                 val t = u.train
                 val wait = if (t.ended) RESULT_MS else (t.expiresAtMs?.let { it - System.currentTimeMillis() + OVERDUE_MS } ?: return)
-                // A later progress message moves the deadline: only clear the state this timer was set for.
-                // The end message has no deadline of its own and inherits the old one, so it matches on `ended` alone.
                 viewModelScope.launch { delay(wait.coerceAtLeast(0)); _activity.update { if (it.train?.let { x -> x.ended == t.ended && (t.ended || x.expiresAtMs == t.expiresAtMs) } == true) it.copy(train = null) else it } }
             }
         }
@@ -184,11 +161,9 @@ class ChatViewModel(
                 is ChatEvent.Message -> {
                     counter.incrementAndGet()
                     viewModelScope.launch(Dispatchers.IO) { badges.lookupSevenTv(ev.message.userId) }
-                    // Tokenize off the main thread, once, at arrival.
                     val sourceId = ev.message.sourceRoomId.takeIf { sourceChannel != null }
                     val source = sourceId?.let { sourceOf(it) }
                     val ui = ev.message.toUi(emotes.map.value, sourceId?.let { badges.sourceMap(it) } ?: badges.map.value, source)
-                    // An event we can't describe and that carries no text would be an empty line.
                     if (ui.segments.isNotEmpty() || ui.gifUrls.isNotEmpty() || ui.highlight != null) incoming += ui
                 }
                 is ChatEvent.ClearChat -> {
@@ -201,10 +176,6 @@ class ChatViewModel(
         }
     }
 
-    /**
-     * Busy chats send 50+ messages/s. Publishing each one would recompose the list 50 times a
-     * second; batching to ~8 updates/s keeps the UI thread free for animation and video later.
-     */
     private suspend fun flushLoop() {
         val buffer = ArrayDeque<UiMessage>(MAX_MESSAGES + 64)
         while (true) {
@@ -223,10 +194,8 @@ class ChatViewModel(
         }
     }
 
-    // One lookup per Shared Chat channel, started by its first message and kept for the session.
     private val sources = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<SourceChannel?>>()
 
-    /** Waits briefly the first time so that message already carries the avatar; later ones answer at once. */
     private suspend fun sourceOf(roomId: String): SourceChannel? {
         val lookup = sourceChannel ?: return null
         val d = sources.computeIfAbsent(roomId) {
@@ -306,7 +275,6 @@ internal object NameColors {
         val b = base and 0xFF
         val lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
         if (lum >= 0.35) return base
-        // Blend dark colors toward white so they stay legible on the dark chat background.
         fun lift(c: Int) = (c + (255 - c) * 0.45).toInt()
         return (0xFF shl 24) or (lift(r) shl 16) or (lift(g) shl 8) or lift(b)
     }

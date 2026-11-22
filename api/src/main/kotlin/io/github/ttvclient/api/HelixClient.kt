@@ -29,7 +29,6 @@ data class FollowedChannel(
     val profileImageUrl: String? = null,
 )
 
-/** A channel found by name search, live or not. */
 data class ChannelHit(
     val userId: String,
     val login: String,
@@ -41,7 +40,6 @@ data class ChannelHit(
     val title: String,
 )
 
-/** A past broadcast, highlight or upload. */
 data class Video(
     val id: String,
     val userId: String,
@@ -77,7 +75,6 @@ data class Category(val id: String, val name: String, val boxArtTemplate: String
 /** One chat badge image. [urls] are 1x, 2x and 4x (18, 36 and 72 px). */
 data class ChatBadge(val key: String, val title: String, val urls: List<String>)
 
-/** Display name and profile picture of a user. */
 data class UserProfile(val displayName: String, val avatar: String?)
 
 /** Followed channels split for the TV: live ones (most viewers first), then the rest A–Z. */
@@ -186,7 +183,6 @@ class HelixClient(
         get(account, url.toString()).objects("data").map { it.toLive() }
     }
 
-    /** Whether the channel is live right now, for the channel page's "watch live" button. */
     suspend fun liveStream(userId: String): LiveChannel? = session.authorized { account ->
         val url = "$baseUrl/streams".toHttpUrl().newBuilder().addQueryParameter("user_id", userId).build()
         get(account, url.toString()).objects("data").firstOrNull()?.toLive()
@@ -240,7 +236,6 @@ class HelixClient(
             get(account, url.toString()).objects("data")
         }.mapNotNull { u -> u.str("profile_image_url")?.let { u.req("id") to it } }.toMap()
 
-    /** Follows `pagination.cursor` until it runs out or [maxPages] is reached. */
     private suspend fun pages(account: Account, path: String, vararg params: Pair<String, String>): List<JsonObject> {
         val out = ArrayList<JsonObject>()
         var cursor: String? = null

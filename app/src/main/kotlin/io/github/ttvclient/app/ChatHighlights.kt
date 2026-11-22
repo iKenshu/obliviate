@@ -6,15 +6,13 @@ import io.github.ttvclient.chat.ChatMessage
 import java.text.NumberFormat
 import java.util.Locale
 
-/** How a highlighted chat line looks: a short system label above the text and an accent color (ARGB). */
 @Immutable
 data class UiHighlight(val label: String, val accent: Int)
 
-/** Spanish labels and accent colors for [ChatHighlight]s. */
 internal object ChatHighlights {
-    private const val PURPLE = 0xFF9147FF.toInt() // subs, gifts, Prime: Twitch's own purple
+    private const val PURPLE = 0xFF9147FF.toInt()
     private const val ORANGE = 0xFFFF8A3D.toInt()
-    private const val TEAL = 0xFF3EC9A7.toInt() // first message
+    private const val TEAL = 0xFF3EC9A7.toInt()
     private const val BLUE = 0xFF4D8DFF.toInt()
     private const val GREEN = 0xFF3ECF8E.toInt()
     private const val GREY = 0xFF9A9CA6.toInt()
@@ -66,7 +64,6 @@ internal object ChatHighlights {
                 },
             )
             ChatHighlight.FirstMessage -> UiHighlight("Primer mensaje", TEAL)
-            // Twitch's English text is better than nothing for events we don't model.
             is ChatHighlight.Other -> m.systemText?.let { UiHighlight(it, GREY) }
         }
     }

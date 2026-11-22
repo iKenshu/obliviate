@@ -40,21 +40,16 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
 
     private enum class Kind { LIVE, AD, BACKUP }
 
-    /** Original sequence number → what we decided to play there, for segments still in the window. */
     private val seen = HashMap<Long, Kind>()
 
-    /** The backup segment played in place of an ad, by sequence number. */
     private val replacements = HashMap<Long, Segment>()
 
-    /** Kept segments that get a discontinuity in our output, still in the window. */
     private val discontinuous = HashSet<Long>()
 
-    /** Dropped ads and kept discontinuities below the current window, already pruned from the maps. */
     private var adsBelow = 0L
     private var discontinuitiesBelow = 0L
     private var windowStart = Long.MIN_VALUE
 
-    /** Once Twitch has sent an ad, every later playlist is renumbered. Before that, none is touched. */
     private var renumbering = false
 
     /** True when the last playlist ended in an ad: Twitch is in an ad break right now. */
@@ -77,11 +72,6 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
     @Volatile var tailRegressions = 0L
         private set
 
-    /**
-     * Stream time (epoch ms) of every dated ad segment we have decided on → true when it was swapped
-     * for backup video, false when it was dropped. Lets the UI say whether what is playing right now
-     * is an ad, however far behind the live edge the player is.
-     */
     private val adTimes = java.util.TreeMap<Long, Boolean>()
 
     private var lastEnd = Long.MIN_VALUE
@@ -107,7 +97,7 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
     }
 
     fun filter(text: String): String {
-        if (!text.startsWith("#EXTM3U") || EXTINF !in text) return text // master playlist or junk
+        if (!text.startsWith("#EXTM3U") || EXTINF !in text) return text
         synchronized(lock) { return filterLocked(text) }
     }
 
@@ -124,19 +114,16 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         renumbering = true
         prune(playlist.mediaSequence)
 
-        // Only ask the backup when there are ads we haven't decided on yet.
         val needBackup = backup != null && segments.any { it.isAd && it.seq !in seen }
         val backupSegments = if (needBackup) {
             backup?.mediaPlaylist()?.let { b -> runCatching { parse(b).segments }.getOrNull() }
         } else null
         val backupLive = backupSegments.orEmpty().filterNot { it.isAd }
-        val backupTimed = backupLive.filter { it.time != null }
+        val backupTimed = backupLive.filter { it.programDateMs != null }
         val backupBySeq = backupLive.associateBy { it.seq }
-        val backupLastTime = backupSegments?.lastOrNull()?.time
+        val backupLastTime = backupSegments?.lastOrNull()?.programDateMs
         val backupLastSeq = backupSegments?.lastOrNull()?.seq
 
-        // Record what this refresh shows. Decide each segment once, when first seen, so numbers and
-        // discontinuities stay stable after it scrolls out of the window.
         var cut = segments.size
         var previous: Kind? = null
         for ((i, s) in segments.withIndex()) {
@@ -144,19 +131,19 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
             if (kind == null) {
                 val swap = when {
                     !s.isAd -> null
-                    s.time != null -> nearestByTime(backupTimed, s.time)
+                    s.programDateMs != null -> nearestByTime(backupTimed, s.programDateMs)
                     else -> backupBySeq[s.seq]
                 }
                 // Seen live: the backup trails the main playlist by 3 to 6 segments, so more than the
                 // last couple of ads have no copy yet. Wait for any that are newer than the backup's
                 // end (up to MAX_DEFER_MS); a gap in the middle of the backup is a real hole.
-                val waitForBackup = if (s.time != null) {
-                    backupLastTime != null && backupLastTime < s.time && s.time - backupLastTime <= MAX_DEFER_MS
+                val waitForBackup = if (s.programDateMs != null) {
+                    backupLastTime != null && backupLastTime < s.programDateMs && s.programDateMs - backupLastTime <= MAX_DEFER_MS
                 } else {
-                    backupLastSeq != null && backupLastSeq < s.seq && i >= segments.size - DEFER_TAIL
+                    backupLastSeq != null && backupLastSeq < s.seq && i >= segments.size - UNTIMED_AD_WAIT_SEGMENTS
                 }
                 if (s.isAd && swap == null && waitForBackup) {
-                    cut = i // the backup should have it on the next refresh
+                    cut = i
                     break
                 }
                 kind = when {
@@ -165,10 +152,9 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
                     else -> Kind.AD.also { removedSegments++ }
                 }
                 seen[s.seq] = kind
-                if (s.isAd && s.time != null) {
-                    adTimes[s.time] = kind == Kind.BACKUP
-                    // Keep ten minutes: breaks are far shorter and the player is never that far behind.
-                    while (adTimes.firstKey() < s.time - AD_HISTORY_MS) adTimes.pollFirstEntry()
+                if (s.isAd && s.programDateMs != null) {
+                    adTimes[s.programDateMs] = kind == Kind.BACKUP
+                    while (adTimes.firstKey() < s.programDateMs - AD_HISTORY_MS) adTimes.pollFirstEntry()
                 }
                 val played = replacements[s.seq] ?: s
                 if (kind != Kind.AD &&
@@ -192,7 +178,7 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
             when {
                 line.startsWith(MEDIA_SEQUENCE) -> out += "$MEDIA_SEQUENCE$outSequence"
                 line.startsWith(DISCONTINUITY_SEQUENCE) -> Unit
-                line.startsWith(MAP) -> Unit // written per segment below
+                line.startsWith(MAP) -> Unit
                 else -> out += line
             }
         }
@@ -204,11 +190,10 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         var map: String? = null
         for (s in kept) {
             val played = replacements[s.seq] ?: s
-            // The first segment's discontinuity is already counted in DISCONTINUITY-SEQUENCE.
             if (s.seq in discontinuous && s.seq != firstKept) out += DISCONTINUITY
-            if (played.map != null && played.map != map) {
-                out += played.map
-                map = played.map
+            if (played.initMapTag != null && played.initMapTag != map) {
+                out += played.initMapTag
+                map = played.initMapTag
             }
             out += played.tags.filterNot { it == DISCONTINUITY || it.startsWith(MAP) || it.startsWith("#EXT-X-DATERANGE") }
             out += played.uri
@@ -233,12 +218,8 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
      * `.346`), so an exact match never finds the segment an ad replaced.
      */
     private fun nearestByTime(candidates: List<Segment>, time: Long): Segment? =
-        candidates.minByOrNull { abs(it.time!! - time) }?.takeIf { abs(it.time!! - time) <= TIME_TOLERANCE_MS }
+        candidates.minByOrNull { abs(it.programDateMs!! - time) }?.takeIf { abs(it.programDateMs!! - time) <= TIME_TOLERANCE_MS }
 
-    /**
-     * Forget segments that left the window, keeping their counts. A jump past segments we never
-     * saw (long pause, reconnect) counts them as live video.
-     */
     private fun prune(windowFirst: Long) {
         if (windowFirst <= windowStart) return
         windowStart = windowFirst
@@ -250,11 +231,7 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         }
     }
 
-    /**
-     * [time] is the segment's `#EXT-X-PROGRAM-DATE-TIME` in epoch ms, when it has one. [map] is the
-     * `#EXT-X-MAP` line in effect for it (fMP4 init segment), from its own tags or anywhere above.
-     */
-    private class Segment(val seq: Long, val tags: List<String>, val uri: String, val isAd: Boolean, val time: Long?, val map: String?)
+    private class Segment(val seq: Long, val tags: List<String>, val uri: String, val isAd: Boolean, val programDateMs: Long?, val initMapTag: String?)
 
     private class Parsed(
         val mediaSequence: Long,
@@ -263,7 +240,6 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         val prefetch: List<String>,
     )
 
-    /** Splits a media playlist into header, segments (tags + URI), and trailing prefetch hints. */
     private fun parse(text: String): Parsed {
         val lines = text.lines()
         val mediaSequence = lines.firstOrNull { it.startsWith(MEDIA_SEQUENCE) }
@@ -317,10 +293,8 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         const val MAP = "#EXT-X-MAP:"
         val AD_MARKERS = listOf("stitched-ad", "twitch-stitched", "EXT-X-CUE-OUT", "twitch-maf-ad")
 
-        /** Undated ad segments this close to the end of the window may wait a refresh for the backup. */
-        const val DEFER_TAIL = 2
+        const val UNTIMED_AD_WAIT_SEGMENTS = 2
 
-        /** Dated ad segments newer than the backup's end wait for it, unless it is this far behind (dead backup). */
         const val MAX_DEFER_MS = 30_000L
 
         /** Ads sit on the same 2 s grid as live segments; a little slack for stamps that don't. */

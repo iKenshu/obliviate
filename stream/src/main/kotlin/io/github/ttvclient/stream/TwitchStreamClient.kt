@@ -21,7 +21,6 @@ import kotlin.random.Random
 /** Signed token that usher requires to hand out a playlist. Valid for a limited time. */
 data class PlaybackToken(val value: String, val signature: String)
 
-/** A resolved live stream: the master playlist URL (what the player loads) and its variants. */
 data class LiveStream(val login: String, val masterUrl: String, val variants: List<Variant>)
 
 class StreamOfflineException(login: String) : IOException("$login is offline")
@@ -119,7 +118,6 @@ class TwitchStreamClient(
             .addQueryParameter("p", Random.nextInt(0, 1_000_000).toString())
             .build()
             .toString()
-        // Probe once so a refusal shows a clear message instead of a player error.
         withContext(Dispatchers.IO) {
             http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
                 if (resp.code == 403 || resp.code == 404) throw VodUnavailableException(videoId, resp.code)

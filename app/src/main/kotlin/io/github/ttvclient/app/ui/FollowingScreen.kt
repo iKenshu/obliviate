@@ -89,12 +89,6 @@ internal enum class CardSize { Regular, Lead, Compact }
 
 private val Grayscale = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
-/**
- * Home. Offline followed channels sit in a left rail as avatars only (like Twitch's sidebar); the
- * main area has the followed channels that are live, then the most watched streams on Twitch, so
- * there is always something to watch. OK on a live card opens the player, a long press its channel
- * page; OK on an offline avatar opens the channel page (its past broadcasts).
- */
 @Composable
 fun FollowingScreen(
     vm: FollowingViewModel,
@@ -130,7 +124,6 @@ fun FollowingScreen(
     val cardFocus = remember { FocusRequester() }
     val accountFocus = remember { FocusRequester() }
     var accountOpen by remember { mutableStateOf(false) }
-    // Put focus back on the channel the user opened (or the first one) once everything is laid out.
     LaunchedEffect(following != null) {
         withFrameNanos { }
         if (following == null || runCatching { cardFocus.requestFocus() }.isFailure) {
@@ -172,7 +165,6 @@ fun FollowingScreen(
                 columns = GridCells.Fixed(3),
                 state = grid,
                 modifier = Modifier.fillMaxSize(),
-                // Room for the focused card to grow without clipping; bottom keeps clear of overscan.
                 contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp, start = 4.dp, end = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalArrangement = Arrangement.spacedBy(32.dp),
@@ -192,14 +184,11 @@ fun FollowingScreen(
                         Text("Ninguno de los canales que sigues está en vivo ahora. Mira lo más visto.", color = Muted, fontSize = 16.sp)
                     }
                     else -> {
-                        // Lead row: the first live channel big, the next two stacked beside it.
                         fullRow("lead") {
                             val side = following.live.drop(1).take(2)
                             Row(Modifier.fillMaxWidth().height(LEAD_HEIGHT), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                                 val first = following.live.first()
                                 LiveCard(
-                                    // Design decision (docs/design-decisions.md): one large card plus smaller ones beside it, never two
-                                    // equal large cards. With a single compact card the lead takes 3f so that card keeps its size.
                                     first, ui.loadedAt, preview, Modifier.channel(first.login).weight(if (side.isEmpty()) 3f else 2f).fillMaxHeight(),
                                     showTag = true, size = CardSize.Lead,
                                     onLongClick = { onChannel(ChannelRef(first.userId, first.login, first.displayName)) },
@@ -212,7 +201,6 @@ fun FollowingScreen(
                                             onLongClick = { onChannel(ChannelRef(c.userId, c.login, c.displayName)) },
                                         ) { onOpen(c.login) }
                                     }
-                                    // A lone compact card keeps the size of one of two, instead of stretching to the whole column.
                                     if (side.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
@@ -225,9 +213,7 @@ fun FollowingScreen(
                         }
                     }
                 }
-                // After the live cards and before the generic popular ones: yours first, then the rest of Twitch.
                 if (following != null && resume.isNotEmpty()) {
-                    // Title and row in one item: the grid's 32 dp row gap would push the title away from its cards.
                     fullRow("resume") {
                         Column {
                             Caps("Continuar viendo", Muted, 16.sp, Modifier.padding(top = if (following.live.isEmpty()) 8.dp else 20.dp))
@@ -263,7 +249,6 @@ fun FollowingScreen(
 private fun LazyGridScope.fullRow(key: String, content: @Composable () -> Unit) =
     item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 
-/** Every followed channel, live first: live ones in colour with a Signal ring, offline ones greyed out. */
 @Composable
 private fun FollowingRail(
     live: List<LiveChannel>,
@@ -273,8 +258,7 @@ private fun FollowingRail(
     onOpenLive: (LiveChannel) -> Unit,
     onOpenOffline: (FollowedChannel) -> Unit,
 ) {
-    // Name, live flag and window y of the focused avatar; the pill is drawn outside the lazy list so it isn't clipped.
-    var tip by remember { mutableStateOf<Triple<String, Boolean, Int>?>(null) }
+    var tip by remember { mutableStateOf<ChannelTip?>(null) }
     Box(Modifier.width(RAIL_WIDTH).zIndex(1f)) {
         Column(
             Modifier.width(RAIL_WIDTH).fillMaxHeight().background(Panel).padding(top = 27.dp),
@@ -287,16 +271,15 @@ private fun FollowingRail(
                 contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Live avatars carry no focus-restore modifier: the same channel already has a card in the grid.
                 items(live, key = { "on-${it.userId}" }) { c ->
                     RailAvatar(c.displayName, c.profileImageUrl, true, Modifier,
-                        onFocus = { y -> tip = Triple(c.displayName, true, y) },
-                        onBlur = { if (tip?.first == c.displayName) tip = null }) { onOpenLive(c) }
+                        onFocus = { y -> tip = ChannelTip(c.displayName, true, y) },
+                        onBlur = { if (tip?.name == c.displayName) tip = null }) { onOpenLive(c) }
                 }
                 items(offline, key = { "off-${it.userId}" }) { c ->
                     RailAvatar(c.displayName, c.profileImageUrl, false, offlineModifier(c),
-                        onFocus = { y -> tip = Triple(c.displayName, false, y) },
-                        onBlur = { if (tip?.first == c.displayName) tip = null }) { onOpenOffline(c) }
+                        onFocus = { y -> tip = ChannelTip(c.displayName, false, y) },
+                        onBlur = { if (tip?.name == c.displayName) tip = null }) { onOpenOffline(c) }
                 }
             }
         }
@@ -341,7 +324,6 @@ private fun RailAvatar(
             contentDescription = name,
             modifier = Modifier.fillMaxSize().clip(CircleShape).alpha(if (colour) 1f else 0.7f),
             contentScale = ContentScale.Crop,
-            // Offline reads as desaturated; colour comes back on focus.
             colorFilter = if (colour) null else Grayscale,
         )
     }
@@ -368,7 +350,6 @@ private fun Header(
                     Text("$liveCount en vivo", color = Muted, fontSize = 15.sp)
                 }
             }
-            // Only says something when there is something to say; a blank line keeps the header height fixed.
             Text(
                 if (loading) "Actualizando…" else " ",
                 color = Muted,
@@ -440,8 +421,6 @@ internal fun LiveCard(
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
-    // Rest on a card for a moment and it starts playing, muted. Focus is marked by the border and
-    // full brightness rather than a scale, which keeps the video exactly inside the card.
     LaunchedEffect(focused) {
         if (focused) {
             delay(PREVIEW_DELAY_MS)
@@ -474,14 +453,12 @@ internal fun LiveCard(
             )
             if (focused && preview.channel == c.login) PreviewSurface(preview.player)
             if (!focused) Box(Modifier.fillMaxSize().background(DimScrim))
-            // Soft scrim so the viewer count reads on any thumbnail without a boxed pill.
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp).background(
                     Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC111216))),
                 ),
             )
             if (showTag) LiveTag("En vivo", Modifier.align(Alignment.TopStart).padding(10.dp))
-            // Small cards: a bare dot says "live" without repeating the tag on every card.
             if (liveDot) Box(Modifier.align(Alignment.TopStart).padding(14.dp).size(12.dp).background(Signal, CircleShape))
             Row(
                 Modifier.align(Alignment.BottomStart).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -492,7 +469,6 @@ internal fun LiveCard(
                 Text(viewers(c.viewerCount), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        // Lower third: fixed height so focusing never reflows the grid.
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -501,7 +477,6 @@ internal fun LiveCard(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                // The lead has the room to say the game on the name line, which frees a line for the title.
                 if (size == CardSize.Lead) {
                     Spacer(Modifier.width(12.dp))
                     Text(c.gameName, Modifier.weight(1f, fill = false), color = Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -515,7 +490,6 @@ internal fun LiveCard(
             if (size != CardSize.Compact) Text(
                 c.title, Modifier.padding(top = 4.dp),
                 color = if (focused) Ink else Ink.copy(alpha = 0.8f),
-                // Two lines always reserved (three on the lead, which has room) so focusing never reflows the grid.
                 fontSize = 13.sp, minLines = 2, maxLines = if (size == CardSize.Lead) 3 else 2, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -539,7 +513,6 @@ internal fun OnAirClock(startedAt: String) {
     )
 }
 
-/** Account menu: who is signed in, and signing out behind a confirmation that defaults to Cancelar. */
 @Composable
 private fun AccountDialog(login: String, onDismiss: () -> Unit, onSignOut: () -> Unit) {
     val cancelFocus = remember { FocusRequester() }
@@ -580,3 +553,5 @@ internal fun viewers(n: Int): String = when {
     n >= 1_000 -> String.format(Locale("es"), "%.1f mil", n / 1000f)
     else -> n.toString()
 }
+
+private data class ChannelTip(val name: String, val live: Boolean, val y: Int)

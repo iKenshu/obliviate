@@ -7,7 +7,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
-/** The signed-in account. */
 data class Account(
     val accessToken: String,
     val refreshToken: String,
@@ -82,7 +81,6 @@ class TwitchSession(
         return refreshAfter(account)
     }
 
-    /** Refreshes unless another caller already replaced [stale] while we waited for the lock. */
     private suspend fun refreshAfter(stale: Account): Account = mutex.withLock {
         val now = _account.value ?: throw SignedOutException()
         if (now.accessToken != stale.accessToken) return@withLock now

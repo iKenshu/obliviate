@@ -33,12 +33,6 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import io.github.ttvclient.api.LiveChannel
 
-/**
- * "X acaba de entrar en vivo". It never takes focus, so it can't steal D-pad input from the player
- * or a list. When [actionable] (the viewer is in a player), OK jumps to the channel: the activity
- * handles that key while the banner is up, and the OK chip says so. The bar along the bottom
- * drains over [durationMs], the time left to act.
- */
 @Composable
 fun LiveBanner(channel: LiveChannel, actionable: Boolean, durationMs: Long, modifier: Modifier = Modifier) {
     val left = remember(channel) { Animatable(1f) }
@@ -65,7 +59,6 @@ fun LiveBanner(channel: LiveChannel, actionable: Boolean, durationMs: Long, modi
                 }
             }
             if (actionable) {
-                // The remote's centre key, as a keycap: lavender is the app's focus colour, here "this is the action".
                 Caps(
                     "OK  Ver ahora", Bg, 16.sp,
                     Modifier.padding(end = 20.dp).background(Focus, RoundedCornerShape(4.dp)).padding(horizontal = 12.dp, vertical = 6.dp),

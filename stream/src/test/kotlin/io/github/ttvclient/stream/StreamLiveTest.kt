@@ -6,7 +6,6 @@ import okhttp3.Request
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Hits gql.twitch.tv and usher. Run: ./gradlew :stream:test -PliveTests -Pchannel=<live login> */
 class StreamLiveTest {
     private val channel = System.getProperty("channel") ?: "ohnepixel"
 

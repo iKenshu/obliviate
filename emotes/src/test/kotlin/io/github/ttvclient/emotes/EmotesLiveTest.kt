@@ -5,9 +5,7 @@ import okhttp3.OkHttpClient
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Hits the real 7TV/BTTV/FFZ APIs. Run: ./gradlew :emotes:test -PliveTests */
 class EmotesLiveTest {
-    // caedrel; any Twitch user ID with emotes on all three providers works.
     private val twitchId = System.getProperty("twitchId") ?: "92038375"
 
     @Test fun loadsGlobalAndChannelFromAllProviders() = runBlocking {

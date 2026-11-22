@@ -6,7 +6,6 @@ import io.github.ttvclient.emotes.EmoteScope
 import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
 
-/** BetterTTV cached API v3. Verified 2026-11-14. */
 class BttvClient(
     private val http: OkHttpClient,
     private val baseUrl: String = "https://api.betterttv.net/3",

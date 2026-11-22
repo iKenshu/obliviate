@@ -31,7 +31,6 @@ class BackgroundBackupPlaylist(
             ensurePolling()
             return cached.text
         }
-        // Nothing fresh yet (first ad of the session, or an old break's leftovers): wait for it once.
         val text = fetch() ?: return null
         ensurePolling()
         return text

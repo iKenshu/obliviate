@@ -26,13 +26,8 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import io.github.ttvclient.api.LiveChannel
 
-/** What the live player's header shows about the channel; [live] is null until Helix answers. */
 data class NowInfo(val avatarUrl: String?, val live: LiveChannel?)
 
-/**
- * Top-left "now" block, shown together with the control bar: avatar, channel, stream title and a
- * line of viewers · game · time on air. Takes the place of the channel name in the bottom bar.
- */
 @Composable
 internal fun NowHeader(displayName: String, info: NowInfo?, modifier: Modifier = Modifier) {
     Box(

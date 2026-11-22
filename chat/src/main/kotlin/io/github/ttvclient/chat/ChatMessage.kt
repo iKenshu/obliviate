@@ -134,7 +134,6 @@ data class ChatMessage(
                 val start = s.toIntOrNull() ?: return@mapNotNull null
                 val end = e.toIntOrNull() ?: return@mapNotNull null
                 if (start < 0 || end < start || end >= cpCount) {
-                    // Still show the GIF; just don't hide any text for it.
                     ChatGif(id, url, 0, 0)
                 } else {
                     ChatGif(id, url, cpToUtf16[start], cpToUtf16[end + 1])
@@ -142,7 +141,6 @@ data class ChatMessage(
             }.toList()
         }
 
-        /** offsets[i] = UTF-16 index of code point i; last entry = text.length. */
         private fun codePointOffsets(text: String): IntArray {
             val n = text.codePointCount(0, text.length)
             val out = IntArray(n + 1)

@@ -1,6 +1,5 @@
 package io.github.ttvclient.stream
 
-/** One rendition in a Twitch master playlist, e.g. "1080p60 (source)" or "audio_only". */
 data class Variant(
     /** Twitch's rendition name ("1080p60", "720p30", "audio_only"). */
     val name: String,

@@ -13,20 +13,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.roundToInt
 
-/**
- * The viewer's settings shared by the live and VOD players: rendition pick, chat width and chat
- * text size. Remembered across channels and restarts through [PlayerPrefs].
- */
 @OptIn(UnstableApi::class)
 class PlayerOptions(context: Context, private val player: ExoPlayer) {
 
     private val prefs = PlayerPrefs(context)
 
-    /** Renditions the current stream offers that this TV can decode, best first. */
     private val _qualities = MutableStateFlow<List<Quality>>(emptyList())
     val qualities: StateFlow<List<Quality>> = _qualities.asStateFlow()
 
-    /** The viewer's pick; null = automatic. */
     private val _quality = MutableStateFlow(prefs.quality)
     val quality: StateFlow<Quality?> = _quality.asStateFlow()
 
@@ -36,7 +30,6 @@ class PlayerOptions(context: Context, private val player: ExoPlayer) {
     private val _chatText = MutableStateFlow(prefs.chatText)
     val chatText: StateFlow<ChatText> = _chatText.asStateFlow()
 
-    /** Last visible width, so OK can bring the chat back at the size the viewer had. */
     private var lastShownChat = prefs.chatSize.takeIf { it != ChatSize.HIDDEN } ?: ChatSize.NORMAL
 
     fun setChatSize(v: ChatSize) {
@@ -58,7 +51,6 @@ class PlayerOptions(context: Context, private val player: ExoPlayer) {
         applyQuality()
     }
 
-    /** Call from [androidx.media3.common.Player.Listener.onTracksChanged]. */
     fun onTracksChanged(tracks: Tracks) {
         val group = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO } ?: return
         val list = (0 until group.length)
@@ -66,17 +58,12 @@ class PlayerOptions(context: Context, private val player: ExoPlayer) {
             .map { group.getTrackFormat(it).quality() }
             .distinct()
             .sortedWith(compareByDescending<Quality> { it.height }.thenByDescending { it.fps })
-        // Only on a new stream: re-applying on every change would loop through our own override.
         if (list != _qualities.value) {
             _qualities.value = list
             applyQuality()
         }
     }
 
-    /**
-     * Pins the chosen rendition, or the closest one below it when this stream lacks it (e.g. no
-     * 1080p60 on a 720p channel). Automatic clears the pin and falls back to the best rendition.
-     */
     private fun applyQuality() {
         val params = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
         val want = _quality.value

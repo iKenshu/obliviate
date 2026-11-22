@@ -14,11 +14,6 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-/**
- * Resolves chat links into a [LinkMeta] for a small preview card. Results (including failures)
- * are cached so a link spammed in chat is fetched once. Only the first [MAX_HTML_BYTES] of a
- * page are read: Open Graph tags live in the head.
- */
 class LinkPreviews(http: OkHttpClient) {
     private val client = http.newBuilder()
         .callTimeout(6, TimeUnit.SECONDS)
@@ -61,7 +56,6 @@ class LinkPreviews(http: OkHttpClient) {
         }
     }
 
-    /** Returns content type and, for text, up to [MAX_HTML_BYTES] of the body. */
     private fun get(url: String, accept: String): Pair<String, String?>? {
         val req = Request.Builder().url(url)
             .header("Accept", accept)

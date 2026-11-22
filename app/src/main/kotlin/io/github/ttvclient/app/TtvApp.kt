@@ -30,7 +30,6 @@ import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 import java.util.concurrent.TimeUnit
 
-/** Manual DI: one OkHttp client shared by chat, emote APIs and image loading. */
 class TtvApp : Application(), SingletonImageLoader.Factory {
 
     val http: OkHttpClient by lazy {
@@ -69,7 +68,6 @@ class TtvApp : Application(), SingletonImageLoader.Factory {
                 if (Build.VERSION.SDK_INT >= 28) add(AnimatedImageDecoder.Factory()) else add(GifDecoder.Factory())
             }
             .memoryCache {
-                // Cheap TVs often have a 128–192 MB heap class; keep emotes to a small share of it.
                 MemoryCache.Builder().maxSizePercent(context, 0.15).build()
             }
             .diskCache {

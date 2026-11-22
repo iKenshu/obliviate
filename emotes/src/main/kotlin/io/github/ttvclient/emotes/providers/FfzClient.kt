@@ -6,7 +6,6 @@ import io.github.ttvclient.emotes.EmoteScope
 import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
 
-/** FrankerFaceZ API v1. Verified 2026-11-14. */
 class FfzClient(
     private val http: OkHttpClient,
     private val baseUrl: String = "https://api.frankerfacez.com/v1",
@@ -48,8 +47,6 @@ class FfzClient(
     )
 
     private fun EmoticonDto.toEmote(scope: EmoteScope): Emote? {
-        // Effect modifiers (ffzHyper, ffzSpin…) transform the previous emote instead of drawing.
-        // Not supported yet, so skip them rather than render a broken image.
         if (modifier && modifier_flags != 0) return null
         val static = scaleList(urls) ?: return null
         val anim = animated?.let { scaleList(it) }

@@ -6,7 +6,6 @@ import io.github.ttvclient.emotes.EmoteScope
 import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
 
-/** 7TV REST API v3. Verified 2026-11-14 against https://7tv.io/v3. */
 class SevenTvClient(
     private val http: OkHttpClient,
     private val baseUrl: String = "https://7tv.io/v3",
@@ -23,7 +22,6 @@ class SevenTvClient(
         return ChannelSet(set.id, set.emotes.mapNotNull { it.toEmote(EmoteScope.CHANNEL) })
     }
 
-    /** One emote's data, for live additions whose event carries only the id and alias. */
     internal suspend fun emoteData(id: String): EmoteDataDto? {
         val body = http.getStringOrNull("$baseUrl/emotes/$id") ?: return null
         return EmoteJson.decodeFromString<EmoteDataDto>(body)
@@ -66,7 +64,6 @@ class SevenTvClient(
     )
 
     companion object {
-        /** Active-emote flag in the set (`flags & 1`) and the emote's own flag (`data.flags & 256`). */
         private const val ACTIVE_ZERO_WIDTH = 1
         private const val DATA_ZERO_WIDTH = 1 shl 8
 

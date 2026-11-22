@@ -16,24 +16,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class PerfSample(
-    /** Process CPU as % of ONE core (can exceed 100 on multi-core). */
     val cpuPercent: Float = 0f,
     val cores: Int = Runtime.getRuntime().availableProcessors(),
     val javaHeapMb: Float = 0f,
     val nativeHeapMb: Float = 0f,
-    /** Proportional set size: the number to compare across devices. Sampled every 5 s. */
     val pssMb: Float = 0f,
     val fps: Int = 0,
-    /** Frames slower than 33 ms in the last second. */
     val jankFrames: Int = 0,
 )
 
-/**
- * Lightweight in-app CPU / memory / frame-rate sampler. Also logs one CSV line per second under
- * the `PerfHud` tag so a run on a real TV can be captured with `adb logcat -s PerfHud`.
- *
- * This is a sanity check, not a profiler: use Perfetto (scripts/perf.sh) for the real analysis.
- */
 class PerfMonitor(private val extra: () -> String = { "" }) {
     private val _sample = MutableStateFlow(PerfSample())
     val sample: StateFlow<PerfSample> = _sample.asStateFlow()

@@ -22,10 +22,6 @@ sealed interface LoginState {
     data object Done : LoginState
 }
 
-/**
- * Device Code Grant: shows a code, polls until the user approves it on another device,
- * and asks for a fresh code when one expires. [TwitchSession.account] then becomes non-null.
- */
 class LoginViewModel(private val id: TwitchIdClient, private val session: TwitchSession) : ViewModel() {
 
     private val _state = MutableStateFlow<LoginState>(LoginState.Loading)
@@ -48,7 +44,6 @@ class LoginViewModel(private val id: TwitchIdClient, private val session: Twitch
         }
     }
 
-    /** True when signed in; false when the code expired or was denied and a new one is needed. */
     private suspend fun signInWithNewCode(): Boolean {
         _state.value = LoginState.Loading
         val code = id.requestDeviceCode(HelixClient.SCOPES)
@@ -60,7 +55,7 @@ class LoginViewModel(private val id: TwitchIdClient, private val session: Twitch
             val poll = try {
                 id.pollDeviceToken(code.deviceCode, HelixClient.SCOPES)
             } catch (e: IOException) {
-                DevicePoll.Pending // a network blip shouldn't throw away a code the user may be typing
+                DevicePoll.Pending
             }
             when (poll) {
                 DevicePoll.Pending -> Unit

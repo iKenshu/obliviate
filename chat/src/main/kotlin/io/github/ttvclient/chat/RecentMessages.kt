@@ -31,7 +31,6 @@ class RecentMessages(
     companion object {
         const val DEFAULT_URL = "https://recent-messages.robotty.de/api/v2/recent-messages"
 
-        /** Only chat lines and notices become messages; moderation lines in the history are ignored. */
         internal fun parse(body: String): List<ChatMessage> {
             val lines = Json.parseToJsonElement(body).jsonObject["messages"]?.jsonArray ?: return emptyList()
             return lines.mapNotNull { el ->

@@ -99,7 +99,6 @@ class LiveEvents(
             runCatching { Json.parseToJsonElement(text).jsonObject["type"]?.jsonPrimitive?.contentOrNull == "RECONNECT" }
                 .getOrDefault(false)
 
-        /** stream-up / stream-down on a video-playback topic; null for view counts, pongs and anything else. */
         internal fun parse(text: String): LiveEvent? = runCatching {
             val root = Json.parseToJsonElement(text).jsonObject
             if (root["type"]?.jsonPrimitive?.contentOrNull != "MESSAGE") return null

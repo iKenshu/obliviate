@@ -49,7 +49,6 @@ class LiveEventsTest {
             val ids = (1..60).map { it.toString() }
             val first = withTimeout(10_000) { events.watch(ids).first() }
             assertEquals(LiveEvent("3", true), first)
-            // wait for both sockets to have listened
             withTimeout(5_000) { while (listens.size < 2) kotlinx.coroutines.delay(20) }
             val counts = listens.map { Regex("video-playback-by-id").findAll(it).count() }.sorted()
             assertEquals(listOf(10, 50), counts)

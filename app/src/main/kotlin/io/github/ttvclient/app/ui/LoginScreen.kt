@@ -37,10 +37,6 @@ import io.github.ttvclient.app.auth.LoginState
 import io.github.ttvclient.app.auth.LoginViewModel
 import kotlinx.coroutines.delay
 
-/**
- * Device-code sign-in in the «Transmisión» style: the code sits in a large lower-third panel,
- * the QR beside it and the countdown in the clock block.
- */
 @Composable
 fun LoginScreen(vm: LoginViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -82,7 +78,6 @@ private fun CodePanel(s: LoginState.Code) {
                 color = Muted, fontSize = 18.sp,
             )
             Spacer(Modifier.height(20.dp))
-            // Lower third: label strip, the code, and the clock block with the countdown.
             Row(Modifier.height(IntrinsicSize.Min)) {
                 Column(
                     Modifier.background(Panel).padding(horizontal = 28.dp, vertical = 16.dp),

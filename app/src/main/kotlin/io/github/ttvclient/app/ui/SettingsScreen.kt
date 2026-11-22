@@ -36,7 +36,6 @@ import io.github.ttvclient.app.AppSettings
 import io.github.ttvclient.app.BuildConfig
 import io.github.ttvclient.app.player.VodProgress
 
-/** Ajustes: what Home shows and what this TV remembers. Every row is one focusable line; OK acts on it. */
 @Composable
 fun SettingsScreen(settings: AppSettings, progress: VodProgress) {
     var showResume by remember { mutableStateOf(settings.showResume) }
@@ -67,13 +66,11 @@ fun SettingsScreen(settings: AppSettings, progress: VodProgress) {
                 saved = 0
             }
         }
-        // The version is information, not a setting: one quiet line at the foot, not focusable, inside the overscan margin.
         Spacer(Modifier.weight(1f))
         Text("Versión ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 32.dp))
     }
 }
 
-/** Two-step delete: the first OK asks, the second does it; moving focus away cancels. */
 @Composable
 private fun DeleteRow(saved: Int, onDelete: () -> Unit) {
     var confirming by remember { mutableStateOf(false) }

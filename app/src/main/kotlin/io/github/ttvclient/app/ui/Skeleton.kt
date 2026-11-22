@@ -31,9 +31,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// Placeholders shown while a list loads, shaped like the cards that replace them so the layout
-// doesn't jump. One alpha pulse per skeleton, read in the draw phase: no recomposition, no shader.
-
 @Composable
 private fun rememberPulse(): State<Float> =
     rememberInfiniteTransition(label = "skeleton").animateFloat(
@@ -63,7 +60,6 @@ private fun SkeletonCard(pulse: State<Float>, radius: Dp, modifier: Modifier, th
     }
 }
 
-/** [rows] x [columns] cards, [thumbAspect] wide-to-tall thumbnails, [lines] of text under each. */
 @Composable
 internal fun SkeletonGrid(
     columns: Int, rows: Int, hGap: Dp, vGap: Dp, thumbAspect: Float, radius: Dp, lines: Int = 2, modifier: Modifier = Modifier,
@@ -78,7 +74,6 @@ internal fun SkeletonGrid(
     }
 }
 
-/** Home while the followed list loads: the lead row (one big card, two stacked) and a row of regular ones. */
 @Composable
 internal fun HomeSkeleton(leadHeight: Dp) {
     val pulse = rememberPulse()
@@ -96,7 +91,6 @@ internal fun HomeSkeleton(leadHeight: Dp) {
     }
 }
 
-/** Search while a query runs: rows shaped like [ResultRow] (avatar, name, subtitle). */
 @Composable
 internal fun SearchSkeleton() {
     val pulse = rememberPulse()
@@ -117,7 +111,6 @@ internal fun SearchSkeleton() {
     }
 }
 
-/** Login while the device code is requested: title, instructions and the code panel, as [CodePanel] lays them out. */
 @Composable
 internal fun LoginSkeleton() {
     val pulse = rememberPulse()

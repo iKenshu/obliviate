@@ -177,7 +177,6 @@ class ChannelActivityFeed(
             runCatching { Json.parseToJsonElement(text).jsonObject["type"]?.jsonPrimitive?.contentOrNull == "RECONNECT" }
                 .getOrDefault(false)
 
-        /** A PubSub MESSAGE on a poll or prediction topic; null for anything else or anything malformed. */
         internal fun parse(text: String): ActivityUpdate? = runCatching {
             val root = Json.parseToJsonElement(text).jsonObject
             if (root.str("type") != "MESSAGE") return null
@@ -239,7 +238,6 @@ class ChannelActivityFeed(
             )
         }
 
-        /** Start, progress, level-up and end messages; approaching, rewards and conductor updates are ignored. */
         private fun parseTrain(msg: JsonObject): ActivityUpdate? {
             val type = msg.str("type") ?: return null
             val d = msg["data"] as? JsonObject ?: return null

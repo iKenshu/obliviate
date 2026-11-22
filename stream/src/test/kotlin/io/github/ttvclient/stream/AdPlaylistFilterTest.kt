@@ -23,7 +23,6 @@ class AdPlaylistFilterTest {
     private fun String.uris() = lines().filter { it.startsWith("https://") }
     private fun String.prefetch() = lines().filter { it.startsWith("#EXT-X-TWITCH-PREFETCH") }
 
-    /** Output sequence number of each kept segment URI. */
     private fun String.numbered(): Map<String, Long> {
         val seq = mediaSequence()
         return uris().withIndex().associate { (i, u) -> u to seq + i }
@@ -53,7 +52,6 @@ class AdPlaylistFilterTest {
 
     @Test fun liveSegmentsKeepGapFreeStableNumbersAcrossRefreshes() {
         val f = AdPlaylistFilter()
-        // Window slides by one segment per refresh: a b [ad1 ad2] c d
         val r1 = f.filter(playlist(100, live("a"), live("b"), ad("1"))).numbered()
         val r2 = f.filter(playlist(101, live("b"), ad("1"), ad("2"))).numbered()
         val r3 = f.filter(playlist(102, ad("1"), ad("2"), live("c"))).numbered()
@@ -74,7 +72,6 @@ class AdPlaylistFilterTest {
         val f = AdPlaylistFilter()
         f.filter(playlist(100, live("a"), ad("1")))
         val during = f.filter(playlist(101, ad("1"), live("c"), live("d"))).lines()
-        // c is first in the window, so its discontinuity is folded into the sequence number.
         assertEquals("#EXT-X-DISCONTINUITY-SEQUENCE:1", during.first { it.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE") })
 
         val f2 = AdPlaylistFilter()
@@ -99,7 +96,7 @@ class AdPlaylistFilterTest {
 
     @Test fun announcedAdWithoutAdSegmentsKeepsPrefetchSoThePlaylistEndNeverMovesBack() {
         val f = AdPlaylistFilter()
-        f.filter(playlist(100, live("a"), ad("1"))) // an earlier ad turns renumbering on
+        f.filter(playlist(100, live("a"), ad("1")))
         val before = LowLatencyPlaylist.rewrite(f.filter(playlist(110, live("a"), live("b"), live("c"), prefetch = "d")))
         val withMarker = LowLatencyPlaylist.rewrite(
             f.filter(playlist(111, listOf(marker) + live("b"), live("c"), live("d"), prefetch = "e")),
@@ -117,7 +114,7 @@ class AdPlaylistFilterTest {
             ).joinToString("\n")
         val h = "#EXT-X-TWITCH-PREFETCH:https://edge.example/"
         val f = AdPlaylistFilter()
-        f.filter(playlist(100, live("a"), ad("1"))) // renumbering on
+        f.filter(playlist(100, live("a"), ad("1")))
         val first = LowLatencyPlaylist.rewrite(
             f.filter(raw(110, live("a") + live("b") + live("c") + listOf("$h" + "p1.ts", marker, "#EXT-X-DISCONTINUITY", "$h" + "ad2.ts", "$h" + "p3.ts"))),
         )
@@ -156,7 +153,6 @@ class AdPlaylistFilterTest {
         assertEquals(0, f.removedSegments)
         assertTrue(f.inAdBreak)
         assertTrue(f.onBackup)
-        // One discontinuity where the picture switches to the backup rendition.
         assertEquals(1, out.lines().count { it == "#EXT-X-DISCONTINUITY" })
         assertFalse(out.contains("stitched-ad"))
     }
@@ -267,7 +263,6 @@ class AdPlaylistFilterTest {
     }
 
     @Test fun fmp4BackupSegmentsBringTheirOwnInitSegment() {
-        // The ad's init segment sits in the ad's tags; the backup's sits in its header.
         val backupMap = "#EXT-X-MAP:URI=\"https://backup.example/init.mp4\""
         val backup = listOf("#EXTM3U", "#EXT-X-MEDIA-SEQUENCE:2091", backupMap, *datedLive(30, "backup").toTypedArray(), *datedLive(32, "backup").toTypedArray())
             .joinToString("\n")
@@ -277,7 +272,6 @@ class AdPlaylistFilterTest {
         assertEquals(listOf(backupMap), out.filter { it.startsWith("#EXT-X-MAP") })
         assertTrue("map comes before the first segment", out.indexOf(backupMap) < out.indexOfFirst { it.startsWith("https://") })
 
-        // Back to live: the live segment's own map is written again.
         val liveMap = "#EXT-X-MAP:URI=\"https://edge.example/init.mp4\""
         val after = f.filter(playlist(1, datedAd(32), listOf("#EXT-X-DISCONTINUITY", liveMap) + datedLive(34))).lines()
         assertEquals(listOf(backupMap, liveMap), after.filter { it.startsWith("#EXT-X-MAP") })
@@ -288,7 +282,6 @@ class AdPlaylistFilterTest {
         f.filter(playlist(40, live("a"), ad("1"), live("c")))
         f.reset()
         assertFalse(f.inAdBreak)
-        // A new token's playlist numbers from 0 again; without reset that looks like going back in time.
         val text = playlist(0, live("x"), live("y"))
         assertEquals(text, f.filter(text))
     }

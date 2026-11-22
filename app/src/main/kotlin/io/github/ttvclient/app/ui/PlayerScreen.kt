@@ -60,11 +60,6 @@ import io.github.ttvclient.app.player.PlayerStats
 import io.github.ttvclient.app.player.PlayerViewModel
 import kotlinx.coroutines.delay
 
-/**
- * Fullscreen live video. Any key brings up the control bar (pause, back to live, quality, chat
- * width, chat text, stats); ←/→ moves between buttons, OK acts or opens a button's menu, ↓ or Back
- * hides the bar, which also hides itself after a few idle seconds unless paused. Menu toggles stats.
- */
 @Composable
 fun PlayerScreen(
     player: PlayerViewModel,
@@ -73,7 +68,6 @@ fun PlayerScreen(
     chatBudget: AnimationBudget,
     now: NowInfo? = null,
     pip: PipHost? = null,
-    /** Opens the channel page (its videos); null until the channel is known. */
     onVideos: (() -> Unit)? = null,
 ) {
     val stats by player.stats.collectAsStateWithLifecycle()
@@ -90,7 +84,6 @@ fun PlayerScreen(
     var showControls by remember { mutableStateOf(true) }
     var focused by remember { mutableIntStateOf(0) }
     var menuIndex by remember { mutableStateOf<Int?>(null) }
-    // Bumped on each key press; the bar hides once the latest bump goes stale.
     var poke by remember { mutableIntStateOf(0) }
     LaunchedEffect(poke, showControls, menuIndex, paused) {
         if (showControls && menuIndex == null && !paused) {
@@ -101,7 +94,6 @@ fun PlayerScreen(
     BackHandler(enabled = showControls) {
         if (menuIndex != null) menuIndex = null else showControls = false
     }
-    // Choosing the second channel: a list over the video, driven by the same key handler.
     var pickerOpen by remember { mutableStateOf(false) }
     var pickerIndex by remember { mutableIntStateOf(0) }
     var candidates by remember { mutableStateOf<List<io.github.ttvclient.api.LiveChannel>?>(null) }
@@ -114,16 +106,11 @@ fun PlayerScreen(
     }
     BackHandler(enabled = pickerOpen) { pickerOpen = false }
 
-    // A couple of seconds of slack over the target offset, so normal jitter still reads as live.
-    // Shows the real delay as soon as it is a second over the target, so the button is offered
-    // (and "En vivo" is only claimed) when it is actually true.
     val behindLiveSec = if (stats.liveOffsetMs > PlayerViewModel.TARGET_LIVE_OFFSET_MS + PlayerViewModel.SHOW_BEHIND_MS) {
         (stats.liveOffsetMs / 1000).toInt().coerceAtLeast(1)
     } else 0
     val qualityIndex = (qualities.indexOf(quality) + 1).coerceAtLeast(0)
-    // The pin opens by itself when a new one arrives, then folds back so it never hogs the chat.
     var pinOpen by remember { mutableStateOf(false) }
-    // D-pad focus on the pin card itself: Up from the control bar, OK folds/unfolds, Down goes back.
     var pinFocused by remember { mutableStateOf(false) }
     LaunchedEffect(showControls, pin == null) { if (!showControls || pin == null) pinFocused = false }
     var pinTouched by remember { mutableIntStateOf(0) }
@@ -135,37 +122,37 @@ fun PlayerScreen(
     }
     LaunchedEffect(pin?.preview) { pinOpen = pin != null }
     val controls = listOf(
-        Control(if (paused) Icons.Play else Icons.Pause, if (paused) "Reanudar" else "Pausar"),
-        Control(Icons.Live, "Ir al vivo", enabled = behindLiveSec > 0),
-        Control(Icons.Quality, "Calidad", quality?.label ?: "Auto", listOf("Automática") + qualities.map { it.label }, qualityIndex),
-        Control(Icons.Chat, "Chat", chatSize.label, ChatSize.entries.map { it.label }, chatSize.ordinal),
-        Control(Icons.TextSize, "Texto del chat", chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
-        Control(Icons.Stats, "Estadísticas", on = showHud),
+        Control(ControlKind.PlayPause, if (paused) Icons.Play else Icons.Pause, if (paused) "Reanudar" else "Pausar"),
+        Control(ControlKind.GoLive, Icons.Live, "Ir al vivo", enabled = behindLiveSec > 0),
+        Control(ControlKind.Quality, Icons.Quality, "Calidad", quality?.label ?: "Auto", listOf("Automática") + qualities.map { it.label }, qualityIndex),
+        Control(ControlKind.ChatSize, Icons.Chat, "Chat", chatSize.label, ChatSize.entries.map { it.label }, chatSize.ordinal),
+        Control(ControlKind.ChatText, Icons.TextSize, "Texto del chat", chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
+        Control(ControlKind.Stats, Icons.Stats, "Estadísticas", on = showHud),
     ) + listOfNotNull(
         if (pip != null) Control(
-            Icons.Pip, "Segundo canal", pip.channel,
+            ControlKind.SecondChannel, Icons.Pip, "Segundo canal", pip.channel,
             if (pip.channel != null) listOf("Intercambiar", "Cerrar") else emptyList(), selected = -1, on = pip.channel != null,
         ) else null,
     ) + listOfNotNull(
-        if (onVideos != null) Control(Icons.Videos, VIDEOS_LABEL) else null,
-    ) + listOfNotNull(if (pin != null) Control(Icons.Pin, "Mensaje fijado", on = pinOpen) else null)
+        if (onVideos != null) Control(ControlKind.Videos, Icons.Videos, "VODs") else null,
+    ) + listOfNotNull(if (pin != null) Control(ControlKind.Pin, Icons.Pin, "Mensaje fijado", on = pinOpen) else null)
     LaunchedEffect(controls.size) { if (focused > controls.lastIndex) focused = controls.lastIndex }
-    fun choose(control: Int, choice: Int) = when (control) {
-        2 -> player.setQuality(if (choice == 0) null else qualities[choice - 1])
-        3 -> player.setChatSize(ChatSize.entries[choice])
-        4 -> player.setChatText(ChatText.entries[choice])
-        PIP_INDEX -> if (choice == 0) pip?.onSwap() else pip?.onClose()
+    fun choose(control: ControlKind, choice: Int) = when (control) {
+        ControlKind.Quality -> player.setQuality(if (choice == 0) null else qualities[choice - 1])
+        ControlKind.ChatSize -> player.setChatSize(ChatSize.entries[choice])
+        ControlKind.ChatText -> player.setChatText(ChatText.entries[choice])
+        ControlKind.SecondChannel -> if (choice == 0) pip?.onSwap() else pip?.onClose()
         else -> Unit
     }
     fun activate(i: Int) {
         val c = controls[i]
         when {
             c.choices.isNotEmpty() -> menuIndex = c.selected.coerceAtLeast(0)
-            i == 0 -> player.togglePause()
-            i == 1 -> player.goLive()
-            i == 5 -> showHud = !showHud
-            c.label == VIDEOS_LABEL -> onVideos?.invoke()
-            pip != null && i == PIP_INDEX -> pickerOpen = true
+            c.kind == ControlKind.PlayPause -> player.togglePause()
+            c.kind == ControlKind.GoLive -> player.goLive()
+            c.kind == ControlKind.Stats -> showHud = !showHud
+            c.kind == ControlKind.Videos -> onVideos?.invoke()
+            c.kind == ControlKind.SecondChannel -> pickerOpen = true
             else -> { pinOpen = !pinOpen; pinTouched++ }
         }
     }
@@ -226,7 +213,7 @@ fun PlayerScreen(
                         Key.DirectionUp -> menuIndex = (menu - 1).coerceAtLeast(0)
                         Key.DirectionDown -> menuIndex = (menu + 1).coerceAtMost(n - 1)
                         Key.DirectionLeft, Key.DirectionRight -> menuIndex = null
-                        else -> { choose(focused, menu); menuIndex = null }
+                        else -> { choose(controls[focused].kind, menu); menuIndex = null }
                     }
                     return@onKeyEvent true
                 }
@@ -244,7 +231,7 @@ fun PlayerScreen(
             VideoSurface(player.player)
             if (pip?.channel != null) PipWindow(
                 pip.channel, pip.preview,
-                Modifier.align(Alignment.TopEnd).padding(top = 27.dp, end = 32.dp).width(352.dp).height(198.dp), // overscan-safe
+                Modifier.align(Alignment.TopEnd).padding(top = 27.dp, end = 32.dp).width(352.dp).height(198.dp),
             )
             if (pickerOpen) PipPicker(candidates, pickerIndex, Modifier.align(Alignment.Center))
             if (showHud) Hud(player.channel, stats, perf, Modifier.align(Alignment.TopStart))
@@ -275,14 +262,13 @@ fun PlayerScreen(
                     activity = activity,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 32.dp, bottom = 96.dp) // overscan-safe, clear of the bar
+                        .padding(end = 32.dp, bottom = 96.dp)
                         .width(chatSize.widthDp.dp)
                         .height(330.dp)
                         .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0xB30A0910), 1f to Color(0xD90A0910)))
                         .padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 4.dp),
                 )
             }
-            // Plain fade on a graphics layer: cheap on low-end TVs, no layout work per frame.
             val alpha by animateFloatAsState(if (showControls) 1f else 0f, tween(200), label = "controls")
             if (alpha > 0f) {
                 NowHeader(
@@ -315,7 +301,7 @@ fun PlayerScreen(
                     .width(chatSize.widthDp.dp)
                     .fillMaxHeight()
                     .background(ChatBg)
-                    .padding(start = 8.dp, top = 27.dp, end = 32.dp, bottom = 27.dp), // overscan-safe
+                    .padding(start = 8.dp, top = 27.dp, end = 32.dp, bottom = 27.dp),
             )
         }
     }
@@ -342,7 +328,6 @@ internal fun VideoSurface(exo: ExoPlayer) {
     )
 }
 
-/** Cropped, TextureView-backed video for the home previews (see preview_player_view.xml). */
 @OptIn(UnstableApi::class)
 @Composable
 internal fun PreviewSurface(exo: ExoPlayer) {
@@ -357,13 +342,8 @@ internal fun PreviewSurface(exo: ExoPlayer) {
 }
 
 private const val CONTROLS_IDLE_MS = 5_000L
-/** Position of the second-channel button in the control bar (right after the stats button). */
-private const val PIP_INDEX = 6
-private const val VIDEOS_LABEL = "VODs"
-/** How long a new pin stays unfolded before it collapses to one line. */
 private const val PIN_OPEN_MS = 8_000L
 
-/** Null while playing: the bar only speaks up when something needs explaining. */
 private fun statusLabel(status: String): String? = when {
     status.startsWith("playing") -> null
     status.startsWith("buffering") -> "Cargando…"

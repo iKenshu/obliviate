@@ -37,10 +37,6 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import io.github.ttvclient.app.player.VodProgress
 
-/**
- * "Continuar viendo": unfinished VODs on Home, the latest first. Cards line up with the three-column
- * grid above, so it reads as one more row of it; the lavender bar is how far you got.
- */
 @Composable
 internal fun ResumeRail(items: List<VodProgress.Resume>, onOpen: (VodProgress.Resume) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -72,7 +68,6 @@ private fun ResumeCard(r: VodProgress.Resume, modifier: Modifier, onClick: () ->
                 Box(Modifier.fillMaxWidth(r.entry.fraction.coerceAtLeast(0.04f)).fillMaxHeight().background(Focus))
             }
         }
-        // Same lower third as the live cards; two title lines always reserved so focus never reflows the row.
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
                 r.channel.displayName, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,

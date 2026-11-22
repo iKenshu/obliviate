@@ -19,7 +19,6 @@ class ApiTest {
     private val http = OkHttpClient()
     private val requests = CopyOnWriteArrayList<RecordedRequest>()
 
-    /** Routes by "METHOD /path" (no query); each route is a queue of responses, the last one repeats. */
     private fun serve(vararg routes: Pair<String, List<MockResponse>>) {
         val queues = routes.associate { (k, v) -> k to ArrayDeque(v) }
         server.dispatcher = object : Dispatcher() {

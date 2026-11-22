@@ -26,22 +26,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
-/** What the VOD screen shows besides the picture. */
 sealed interface VodStatus {
     data object Loading : VodStatus
     data object Buffering : VodStatus
     data object Playing : VodStatus
     data object Ended : VodStatus
-    /** Usher refused the video: sub-only, deleted or still processing. Not retried. */
     data class Unavailable(val subOnly: Boolean) : VodStatus
     data class Error(val message: String) : VodStatus
 }
 
-/**
- * Owns one ExoPlayer for a past broadcast, highlight or upload. Unlike live, the whole video is
- * seekable and [positionMs] drives the chat replay. Playback errors (expired token, edge gone)
- * re-resolve the playlist and continue from where it stopped.
- */
 @OptIn(UnstableApi::class)
 class VodPlayerViewModel(
     context: Context,
@@ -69,15 +62,12 @@ class VodPlayerViewModel(
     private val _paused = MutableStateFlow(false)
     val paused: StateFlow<Boolean> = _paused.asStateFlow()
 
-    /** Playhead, sampled a few times a second. The chat replay follows this. */
     private val _positionMs = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
-    /** From the player once known; Helix's rounded duration until then. */
     private val _durationMs = MutableStateFlow(video.durationSec * 1000L)
     val durationMs: StateFlow<Long> = _durationMs.asStateFlow()
 
-    /** Stretches where Twitch muted the audio, in playhead milliseconds. Marked on the timeline. */
     private val _mutedRanges = MutableStateFlow<List<LongRange>>(emptyList())
     val mutedRanges: StateFlow<List<LongRange>> = _mutedRanges.asStateFlow()
 
@@ -104,7 +94,6 @@ class VodPlayerViewModel(
 
             override fun onPlayerError(error: PlaybackException) {
                 _status.value = VodStatus.Error(error.errorCodeName)
-                // Tokens expire and edges rotate: resolve again and continue where it stopped.
                 load(resumeAtMs = _positionMs.value, retryDelayMs = 2_000L shl failures.coerceAtMost(4))
                 failures++
             }
@@ -119,9 +108,7 @@ class VodPlayerViewModel(
         }
     }
 
-    /** Called when the screen becomes visible: loads once, afterwards the video waits paused. */
     fun start() {
-        // Pick up where it stopped last time, a few seconds earlier so the scene has context.
         if (!loaded) load(resumeAtMs = ((progress.get(video.id)?.positionMs ?: 0L) - RESUME_REWIND_MS).coerceAtLeast(0), retryDelayMs = 0)
     }
 
@@ -129,7 +116,6 @@ class VodPlayerViewModel(
         if (loaded) progress.save(video, channel, player.currentPosition, _durationMs.value)
     }
 
-    /** Called when the screen is hidden. A VOD can wait, so just pause. */
     fun stop() {
         saveProgress()
         player.playWhenReady = false
@@ -187,7 +173,7 @@ class VodPlayerViewModel(
         const val SEEK_BACK_MS = 10_000L
         const val SEEK_FORWARD_MS = 30_000L
         private const val POSITION_TICK_MS = 250L
-        private const val SAVE_EVERY_TICKS = 40 // every ~10 s of playback
+        private const val SAVE_EVERY_TICKS = 40
         private const val RESUME_REWIND_MS = 5_000L
 
         /**

@@ -56,13 +56,6 @@ import io.github.ttvclient.app.player.VodStatus
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
-/**
- * A past broadcast with its chat replayed beside it, in step with the picture. Same bar as live,
- * with a timeline and −10 s / +30 s buttons in place of the live pill. ↑ from the buttons focuses
- * the timeline, where ←/→ scrub (faster the longer they're held) and the jump happens on OK or a
- * moment after the last press. With the bar hidden, ←/→ go straight to scrubbing. The remote's
- * rewind, fast-forward and play/pause keys work at any time.
- */
 @Composable
 fun VodPlayerScreen(
     player: VodPlayerViewModel,
@@ -79,7 +72,6 @@ fun VodPlayerScreen(
     val qualities by player.options.qualities.collectAsStateWithLifecycle()
     val quality by player.options.quality.collectAsStateWithLifecycle()
     val savedChat by player.options.chatSize.collectAsStateWithLifecycle()
-    // The floating chat is a live-player layout; a VOD shows it as the normal side column.
     val chatSize = if (savedChat == ChatSize.OVERLAY) ChatSize.NORMAL else savedChat
     val vodChatSizes = ChatSize.entries.filter { it != ChatSize.OVERLAY }
     val chatText by player.options.chatText.collectAsStateWithLifecycle()
@@ -89,7 +81,6 @@ fun VodPlayerScreen(
     var menuIndex by remember { mutableStateOf<Int?>(null) }
     var poke by remember { mutableIntStateOf(0) }
     var onTimeline by remember { mutableStateOf(false) }
-    /** Where the timeline is pointing while scrubbing; null when it follows the playhead. */
     var scrubMs by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(poke, showControls, menuIndex, paused) {
         if (showControls && menuIndex == null && !paused) {
@@ -114,26 +105,26 @@ fun VodPlayerScreen(
 
     val qualityIndex = (qualities.indexOf(quality) + 1).coerceAtLeast(0)
     val controls = listOf(
-        Control(Icons.Replay10, "Retroceder 10 s"),
-        Control(if (paused) Icons.Play else Icons.Pause, if (paused) "Reanudar" else "Pausar"),
-        Control(Icons.Forward30, "Avanzar 30 s"),
-        Control(Icons.Quality, "Calidad", quality?.label ?: "Auto", listOf("Automática") + qualities.map { it.label }, qualityIndex),
-        Control(Icons.Chat, "Chat", chatSize.label, vodChatSizes.map { it.label }, vodChatSizes.indexOf(chatSize)),
-        Control(Icons.TextSize, "Texto del chat", chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
+        Control(ControlKind.SeekBack, Icons.Replay10, "Retroceder 10 s"),
+        Control(ControlKind.PlayPause, if (paused) Icons.Play else Icons.Pause, if (paused) "Reanudar" else "Pausar"),
+        Control(ControlKind.SeekForward, Icons.Forward30, "Avanzar 30 s"),
+        Control(ControlKind.Quality, Icons.Quality, "Calidad", quality?.label ?: "Auto", listOf("Automática") + qualities.map { it.label }, qualityIndex),
+        Control(ControlKind.ChatSize, Icons.Chat, "Chat", chatSize.label, vodChatSizes.map { it.label }, vodChatSizes.indexOf(chatSize)),
+        Control(ControlKind.ChatText, Icons.TextSize, "Texto del chat", chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
     )
-    fun choose(control: Int, choice: Int) = when (control) {
-        3 -> player.options.setQuality(if (choice == 0) null else qualities[choice - 1])
-        4 -> player.options.setChatSize(vodChatSizes[choice])
-        5 -> player.options.setChatText(ChatText.entries[choice])
+    fun choose(control: ControlKind, choice: Int) = when (control) {
+        ControlKind.Quality -> player.options.setQuality(if (choice == 0) null else qualities[choice - 1])
+        ControlKind.ChatSize -> player.options.setChatSize(vodChatSizes[choice])
+        ControlKind.ChatText -> player.options.setChatText(ChatText.entries[choice])
         else -> Unit
     }
     fun activate(i: Int) {
         val c = controls[i]
         when {
             c.choices.isNotEmpty() -> menuIndex = c.selected
-            i == 0 -> player.seekBy(-VodPlayerViewModel.SEEK_BACK_MS)
-            i == 1 -> player.togglePause()
-            i == 2 -> player.seekBy(VodPlayerViewModel.SEEK_FORWARD_MS)
+            c.kind == ControlKind.SeekBack -> player.seekBy(-VodPlayerViewModel.SEEK_BACK_MS)
+            c.kind == ControlKind.PlayPause -> player.togglePause()
+            c.kind == ControlKind.SeekForward -> player.seekBy(VodPlayerViewModel.SEEK_FORWARD_MS)
         }
     }
 
@@ -152,7 +143,6 @@ fun VodPlayerScreen(
             .focusRequester(focus)
             .focusable()
             .onKeyEvent { e ->
-                // Scrubbing reacts on key down so holding ←/→ repeats and speeds up.
                 val horizontal = e.key == Key.DirectionLeft || e.key == Key.DirectionRight
                 if (horizontal && menuIndex == null && (!showControls || onTimeline)) {
                     if (e.type == KeyEventType.KeyDown) {
@@ -171,7 +161,6 @@ fun VodPlayerScreen(
                 // Swallow the key down too, or Compose looks for focus off-screen and loses it.
                 if (e.type == KeyEventType.KeyDown) return@onKeyEvent isOk || isArrow
                 if (e.type != KeyEventType.KeyUp) return@onKeyEvent false
-                // Media keys act straight away, bar or not.
                 when (e.key) {
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { player.togglePause(); poke++; return@onKeyEvent true }
                     Key.MediaRewind -> { player.seekBy(-VodPlayerViewModel.SEEK_BACK_MS); showControls = true; poke++; return@onKeyEvent true }
@@ -180,7 +169,6 @@ fun VodPlayerScreen(
                 if (!isOk && !isArrow) return@onKeyEvent false
                 poke++
                 if (!showControls) {
-                    // Hidden bar (←/→ were handled above): any other key just shows the bar.
                     showControls = true
                     return@onKeyEvent true
                 }
@@ -202,7 +190,7 @@ fun VodPlayerScreen(
                         Key.DirectionUp -> menuIndex = (menu - 1).coerceAtLeast(0)
                         Key.DirectionDown -> menuIndex = (menu + 1).coerceAtMost(n - 1)
                         Key.DirectionLeft, Key.DirectionRight -> menuIndex = null
-                        else -> { choose(focused, menu); menuIndex = null }
+                        else -> { choose(controls[focused].kind, menu); menuIndex = null }
                     }
                     return@onKeyEvent true
                 }
@@ -253,17 +241,12 @@ fun VodPlayerScreen(
                     .width(chatSize.widthDp.dp)
                     .fillMaxHeight()
                     .background(ChatBg)
-                    .padding(start = 8.dp, top = 27.dp, end = 32.dp, bottom = 27.dp), // overscan-safe
+                    .padding(start = 8.dp, top = 27.dp, end = 32.dp, bottom = 27.dp),
             )
         }
     }
 }
 
-/**
- * Elapsed · bar with playhead · total. Focused, the bar thickens and a bubble above the playhead
- * shows the time it points at; while scrubbing the playhead moves ahead of the picture and the
- * bubble adds how far the jump is.
- */
 @Composable
 private fun Timeline(positionMs: Long, durationMs: Long, scrubMs: Long?, muted: List<LongRange>, focused: Boolean) {
     fun fractionOf(ms: Long) = if (durationMs > 0) (ms.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -276,9 +259,7 @@ private fun Timeline(positionMs: Long, durationMs: Long, scrubMs: Long?, muted: 
         BoxWithConstraints(Modifier.weight(1f).height(18.dp), contentAlignment = Alignment.CenterStart) {
             val width = maxWidth
             Box(Modifier.fillMaxWidth().height(barHeight).background(Color(0x40F2F2EE), RoundedCornerShape(4.dp))) {
-                // Played part, then the stretch a pending jump would skip (ahead or back).
                 Box(Modifier.fillMaxWidth(fractionOf(positionMs)).fillMaxHeight().background(Ink, RoundedCornerShape(4.dp)))
-                // Audio Twitch muted: a warm tick on the bar, wide enough to see on a long VOD.
                 for (r in muted) {
                     val a = fractionOf(r.first)
                     Box(
@@ -316,7 +297,6 @@ private fun Timeline(positionMs: Long, durationMs: Long, scrubMs: Long?, muted: 
     }
 }
 
-/** Time label centred over the playhead, kept inside the track, taking no layout space. */
 @Composable
 private fun TimeBubble(text: String, centerX: Dp, trackWidth: Dp) {
     Text(
@@ -344,5 +324,4 @@ private fun vodStatusLabel(s: VodStatus): String? = when (s) {
     is VodStatus.Error -> "Error de reproducción · reintentando"
 }
 
-/** Timeline tick for audio Twitch muted. */
 private val MutedMark = Color(0xFFD9822B)

@@ -66,7 +66,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 
 private sealed interface Dest {
-    /** Where Back goes; null = Back leaves the app. */
     val back: Dest? get() = null
 
     data object Login : Dest
@@ -77,7 +76,6 @@ private sealed interface Dest {
     data class CategoryDest(val category: io.github.ttvclient.api.Category) : Dest { override val back: Dest get() = Categories }
     data class Player(val channel: String, val chatOnly: Boolean = false, override val back: Dest? = null, val pip: String? = null) : Dest
     data class Channel(val ref: ChannelRef, override val back: Dest = Following) : Dest
-    /** [back] is the channel page it was opened from, or Home when picked from "Continuar viendo". */
     data class Vod(val video: Video, val channel: Channel, override val back: Dest = channel) : Dest
 }
 
@@ -89,7 +87,6 @@ class MainActivity : ComponentActivity() {
         const val BANNER_MS = 7_000L
     }
 
-    // Separate budgets so a screen full of grid emotes can't starve the chat (and vice versa).
     private val chatBudget = AnimationBudget(max = Int.MAX_VALUE)
     private val gridBudget = AnimationBudget(max = 8)
 
@@ -97,18 +94,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val app = application as TtvApp
-        // adb shell am start -n io.github.ttvclient/io.github.ttvclient.app.MainActivity --es channel <login>
-        // opens that channel's player directly (what scripts/perf.sh uses); without it the app
-        // opens the followed list, or the sign-in screen when there's no account.
         val channel = intent.getStringExtra("channel")?.takeIf { it.isNotBlank() }
         intent.getIntExtra("chatRecent", -1).takeIf { it >= 0 }?.let { chatBudget.recent = it }
         intent.getIntExtra("chatAnim", -1).takeIf { it >= 0 }?.let { chatBudget.max = it }
         intent.getIntExtra("gridAnim", -1).takeIf { it >= 0 }?.let { gridBudget.max = it }
         intent.getIntExtra("animFps", -1).takeIf { it > 0 }?.let { EmoteClock.fps = it }
-        // --es screen chat: the step-1 emote/chat test screen instead of the player.
         val chatOnly = intent.getStringExtra("screen") == "chat"
-        // --ei maxHeight 720: cap the rendition on TVs that can't decode 1080p60 smoothly.
-        val maxHeight = intent.getIntExtra("maxHeight", 0)
+        val maxHeight = intent.getIntExtra("maxHeight", 0).takeIf { it > 0 }
 
         val start: Dest = when {
             channel != null || chatOnly -> Dest.Player(channel ?: BuildConfig.DEFAULT_CHANNEL, chatOnly)
@@ -129,9 +121,6 @@ class MainActivity : ComponentActivity() {
             }
             BackHandler(enabled = dest.back != null) { dest.back?.let { dest = it } }
 
-            // Followed channels that go live while the app is open. Pushed instantly over PubSub
-            // (stream-up); a slow poll covers a dropped socket or a retired PubSub. Each alert shows
-            // for a few seconds, never for the channel being watched right now.
             var banner by remember { mutableStateOf<io.github.ttvclient.api.LiveChannel?>(null) }
             val watching by rememberUpdatedState((dest as? Dest.Player)?.channel)
             LaunchedEffect(account != null) {
@@ -158,7 +147,6 @@ class MainActivity : ComponentActivity() {
                     while (true) {
                         val ids = runCatching { app.helix.followedIds() }.getOrNull()
                         if (ids.isNullOrEmpty()) { delay(60_000); continue }
-                        // Re-read the follow list now and then so new follows are picked up.
                         kotlinx.coroutines.withTimeoutOrNull(REFRESH_IDS_MS) {
                             app.liveEvents.watch(ids).collect { e ->
                                 if (!e.live) return@collect
@@ -182,7 +170,6 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
               Box(
                 Modifier.fillMaxSize().onPreviewKeyEvent { e ->
-                    // OK while the "en vivo" banner is up, in a player: jump to that channel.
                     val live = banner
                     val d = dest
                     val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
@@ -200,11 +187,9 @@ class MainActivity : ComponentActivity() {
                         LoginScreen(viewModel { LoginViewModel(app.twitchId, app.session) })
                     }
                     Dest.Following -> {
-                        // Activity scope: the list, scroll and focus survive a trip to the player.
                         val vm = viewModel { FollowingViewModel(app.helix, app.session) }
                         val preview = remember { FocusPreview(app, app.http) }
                         DisposableEffect(preview) { onDispose { preview.release() } }
-                        // Read when Home (re)enters composition, so a VOD just watched shows up at once.
                         val resume = remember { if (app.settings.showResume) app.vodProgress.recent() else emptyList() }
                         FollowingScreen(
                             vm,
@@ -221,7 +206,6 @@ class MainActivity : ComponentActivity() {
                     }
                     Dest.Settings -> SettingsScreen(app.settings, app.vodProgress)
                     Dest.Categories -> {
-                        // Activity scope: the query, list and focused tile survive a trip into a category.
                         val vm = viewModel { CategoriesViewModel(app.helix) }
                         CategoriesScreen(vm, onOpen = { dest = Dest.CategoryDest(it) })
                     }
@@ -236,7 +220,6 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     Dest.Search -> {
-                        // Activity scope: the query, results and focused row survive a trip to the player.
                         val vm = viewModel { SearchViewModel(app.helix) }
                         SearchScreen(
                             vm,
@@ -245,7 +228,6 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     is Dest.Channel -> {
-                        // Activity scope: the video list and focus survive a trip into a VOD.
                         val vm = viewModel { ChannelViewModel(app.helix) }
                         ChannelScreen(
                             vm,
@@ -281,7 +263,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun PlayerDestination(app: TtvApp, d: Dest.Player, maxHeight: Int, onSwap: (String) -> Unit, onVideos: (ChannelRef) -> Unit) {
+    private fun PlayerDestination(app: TtvApp, d: Dest.Player, maxHeight: Int?, onSwap: (String) -> Unit, onVideos: (ChannelRef) -> Unit) {
         val vm = viewModel { ChatViewModel(
             d.channel, app.chatClient.connect(d.channel), app.emoteRepository, app.badgeRepository,
             activityFeed = { roomId -> app.channelActivity.watch(roomId) },
@@ -298,7 +280,6 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(monitor) { monitor.start(this) }
         val perf by monitor.sample.collectAsStateWithLifecycle()
-        // Title, viewers and game for the player's header; refreshed once a minute, best effort.
         val now by produceState<NowInfo?>(null, d.channel) {
             while (true) {
                 runCatching {
@@ -309,7 +290,6 @@ class MainActivity : ComponentActivity() {
                 delay(60_000)
             }
         }
-        // Second channel in a corner window: muted, capped at 360p/30 fps, torn down with the screen.
         var pipChannel by remember { mutableStateOf(d.pip) }
         val pipPreview = remember { FocusPreview(app, app.http, maxHeight = 360, maxPlayMs = null) }
         DisposableEffect(pipPreview) { onDispose { pipPreview.release() } }
@@ -333,10 +313,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * ViewModels that live exactly as long as this destination is shown: leaving the player
- * releases ExoPlayer and closes the chat socket instead of keeping them in the activity.
- */
 @Composable
 private fun ScopedViewModels(key: Any, content: @Composable () -> Unit) = key(key) {
     val owner = remember {

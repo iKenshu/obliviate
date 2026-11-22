@@ -65,10 +65,6 @@ private val Accent = Color(0xFF9147FF)
 
 private enum class EmoteFilter(val label: String) { ALL("All"), SEVENTV("7TV"), BTTV("BTTV"), FFZ("FFZ"), ZERO_WIDTH("Zero-width") }
 
-/**
- * Test screen for step 1 of the plan: live chat with third-party emotes on the right, the loaded
- * emote list on the left (D-pad navigable), and a CPU / memory / FPS HUD on top.
- */
 @Composable
 fun ChatTestScreen(
     vm: ChatViewModel,
@@ -86,7 +82,7 @@ fun ChatTestScreen(
         Modifier
             .fillMaxSize()
             .background(Bg)
-            .padding(horizontal = 32.dp, vertical = 20.dp), // TV overscan-safe margins
+            .padding(horizontal = 32.dp, vertical = 20.dp),
     ) {
         Header(vm.channel, status, perf, mps, chatBudget, gridBudget)
         Spacer(Modifier.height(12.dp))
@@ -141,20 +137,17 @@ internal fun ChatPanel(
     // on TV, so pin it to the newest message on every batch; this is applied in the next measure.
     SideEffect { listState.requestScrollToItem(0) }
     Column(modifier.background(ChatBg)) {
-        // Above the list, not over it: an unfolded pin pushes the chat down instead of covering lines.
         if (pin != null) PinnedCard(pin, pinExpanded, pinFocused, budget, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
         activity?.train?.let { TrainCard(it, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
         activity?.prediction?.let { PredictionCard(it, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
         activity?.poll?.let { PollCard(it, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            // reverseLayout: index 0 (newest) sits at the bottom.
             LazyColumn(
                 state = listState,
                 reverseLayout = true,
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                // A Boolean, not the index, goes to ChatLine: only the one line crossing the edge recomposes per batch.
                 itemsIndexed(messages.asReversed(), key = { _, m -> m.id }, contentType = { _, _ -> 0 }) { i, m ->
                     ChatLine(m, budget, Modifier.padding(vertical = 3.dp), textScale, recent = i < budget.recent)
                 }
@@ -166,11 +159,6 @@ internal fun ChatPanel(
     }
 }
 
-/**
- * The channel's pinned message. The message is the point: folded it is one line of text after a pin
- * glyph, with no names. Unfolded (opened from the control bar, the only D-pad way into the chat) it
- * shows the whole text on a lavender edge, with who wrote it and who pinned it as a quiet caption.
- */
 @Composable
 private fun PinnedCard(
     pin: io.github.ttvclient.app.UiPin,
@@ -185,7 +173,6 @@ private fun PinnedCard(
         modifier
             .fillMaxWidth()
             .background(PanelRaised, shape)
-            // Ring space is always reserved so focus never changes the card's size.
             .border(2.dp, if (focused) Focus else Color.Transparent, shape)
             .animateContentSize(tween(160))
             .height(IntrinsicSize.Min),
@@ -233,7 +220,7 @@ private fun PinnedCard(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class) // FilterChip
+@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun EmotePanel(all: List<Emote>, results: List<ProviderResult>, budget: AnimationBudget, modifier: Modifier) {
     var filter by rememberSaveable { mutableStateOf(EmoteFilter.ALL) }

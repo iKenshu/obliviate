@@ -57,12 +57,6 @@ import coil3.compose.AsyncImage
 import io.github.ttvclient.api.ChannelHit
 import io.github.ttvclient.app.search.SearchViewModel
 
-/**
- * Channel search. The field takes focus on entry and opens the TV keyboard; results are one row
- * each (avatar, name, what they are playing). OK on a live row opens the player, OK on an offline
- * row opens the channel page with its past broadcasts. Same palette as the home: the orange tag
- * stays exclusive to live channels.
- */
 @Composable
 fun SearchScreen(
     vm: SearchViewModel,
@@ -73,7 +67,6 @@ fun SearchScreen(
     val fieldFocus = remember { FocusRequester() }
     val rowFocus = remember { FocusRequester() }
     val target = vm.lastFocused ?: ui.results?.firstOrNull()?.login
-    // First visit: straight into the field. Coming back from a result: back onto that row.
     LaunchedEffect(Unit) {
         withFrameNanos { }
         val ok = vm.lastFocused != null && runCatching { rowFocus.requestFocus() }.isSuccess

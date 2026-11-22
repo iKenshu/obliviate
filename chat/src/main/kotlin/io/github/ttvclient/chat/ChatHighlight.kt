@@ -39,7 +39,6 @@ sealed interface ChatHighlight {
     data class Other(val msgId: String) : ChatHighlight
 
     companion object {
-        /** Display name Twitch uses for anonymous gifters. */
         const val ANONYMOUS_LOGIN = "ananonymousgifter"
 
         internal fun fromUserNotice(tags: Map<String, String>): ChatHighlight {

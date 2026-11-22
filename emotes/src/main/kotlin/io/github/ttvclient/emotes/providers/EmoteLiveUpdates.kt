@@ -30,7 +30,6 @@ class EmoteLiveUpdates internal constructor(
 ) {
     constructor(http: OkHttpClient) : this(http, SevenTvClient(http), BttvClient(http))
 
-    // WebSockets live long: no read timeout, and protocol pings notice a dead connection.
     private val wsHttp = http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).pingInterval(30, TimeUnit.SECONDS).build()
 
     fun changes(twitchUserId: String, sevenTvSetId: String?): Flow<EmoteChange> = channelFlow {
@@ -40,7 +39,6 @@ class EmoteLiveUpdates internal constructor(
                     SEVENTV_URL,
                     onOpen = { },
                     onText = { ws, text ->
-                        // The server greets first (op 1); subscribe to the channel's set once it has.
                         if (isSevenTvHello(text)) {
                             ws.send("""{"op":35,"d":{"type":"emote_set.update","condition":{"object_id":"$sevenTvSetId"}}}""")
                         }
@@ -48,7 +46,6 @@ class EmoteLiveUpdates internal constructor(
                             when (c) {
                                 is SevenTvChange.Remove -> send(EmoteChange.Removed(EmoteProvider.SEVENTV, c.id))
                                 is SevenTvChange.Add -> {
-                                    // The event normally carries the file list; if not, ask for it.
                                     val full = if (c.emote.data != null) c.emote
                                     else runCatching { seventv.emoteData(c.emote.id) }.getOrNull()?.let { c.emote.copy(data = it) }
                                     with(SevenTvClient) { full?.toEmote(EmoteScope.CHANNEL) }?.let { send(EmoteChange.Added(it)) }
@@ -71,7 +68,6 @@ class EmoteLiveUpdates internal constructor(
         }
     }.buffer(Channel.UNLIMITED)
 
-    /** Suspends until the socket closes or fails. */
     private suspend fun runSocket(url: String, onOpen: (WebSocket) -> Unit, onText: (WebSocket, String) -> Unit) {
         val done = CompletableDeferred<Unit>()
         val ws = wsHttp.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
@@ -92,7 +88,6 @@ class EmoteLiveUpdates internal constructor(
         while (true) {
             val started = System.currentTimeMillis()
             try { connect() } catch (e: CancellationException) { throw e } catch (_: Throwable) { }
-            // A connection that held for a while was healthy: start the backoff over.
             if (System.currentTimeMillis() - started > HEALTHY_MS) backoff = MIN_BACKOFF_MS
             delay(backoff)
             backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF_MS)

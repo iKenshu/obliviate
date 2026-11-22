@@ -44,7 +44,6 @@ class BackgroundBackupPlaylistTest {
         b.mediaPlaylist()
         waitFor { calls.get() >= 4 }
         assertTrue("poller fetched in the background: ${calls.get()}", calls.get() >= 4)
-        // The caller gets the poller's latest copy without a fetch of its own.
         val before = calls.get()
         val text = b.mediaPlaylist()
         assertTrue(text!!.startsWith("p"))
@@ -55,7 +54,7 @@ class BackgroundBackupPlaylistTest {
     @Test fun pollerStopsWhenNobodyAsksAnymore() {
         val b = BackgroundBackupPlaylist({ "p${calls.incrementAndGet()}" }, intervalMs = 5, idleMs = 100, clock = now::get)
         b.mediaPlaylist()
-        now.addAndGet(10_000) // the break is long over
+        now.addAndGet(10_000)
         Thread.sleep(100)
         val settled = calls.get()
         Thread.sleep(100)

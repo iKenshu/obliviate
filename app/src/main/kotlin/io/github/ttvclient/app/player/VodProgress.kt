@@ -12,7 +12,6 @@ class VodProgress(context: Context) {
         val fraction: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     }
 
-    /** A VOD to pick up again: enough of the video and its channel to open it without another request. */
     data class Resume(val video: Video, val channel: ChannelRef, val entry: Entry)
 
     private val prefs = context.getSharedPreferences("vod_progress", Context.MODE_PRIVATE)
@@ -23,7 +22,6 @@ class VodProgress(context: Context) {
 
     fun clear() = prefs.edit().clear().apply()
 
-    /** Unfinished VODs, the last one watched first. */
     fun recent(limit: Int = 12): List<Resume> = prefs.all.values.mapNotNull { (it as? String)?.let(::parse) }
         .filter { it.has("id") }
         .sortedByDescending { it.optLong("t") }
@@ -39,7 +37,6 @@ class VodProgress(context: Context) {
             )
         }
 
-    /** Remembers [positionMs]; the start and the last stretch count as unwatched / finished and drop the entry. */
     fun save(video: Video, channel: ChannelRef, positionMs: Long, durationMs: Long) {
         val finished = durationMs > 0 && positionMs >= durationMs - FINISHED_MARGIN_MS
         prefs.edit().apply {
@@ -55,13 +52,11 @@ class VodProgress(context: Context) {
         }.apply()
     }
 
-    // Entries from the first version ("pos|dur|ts") still resume; they carry no metadata, so recent() skips them.
     private fun parse(raw: String): JSONObject? = runCatching {
         if (raw.startsWith("{")) JSONObject(raw)
         else raw.split('|').let { JSONObject().put("p", it[0].toLong()).put("d", it.getOrNull(1)?.toLongOrNull() ?: 0L).put("t", it.getOrNull(2)?.toLongOrNull() ?: 0L) }
     }.getOrNull()
 
-    // Keep the newest MAX entries so a long-lived install doesn't grow without bound.
     private fun SharedPreferences.Editor.prune(p: SharedPreferences) {
         val stamped = p.all.mapNotNull { (k, v) -> (v as? String)?.let(::parse)?.let { k to it.optLong("t") } }
         if (stamped.size > MAX) stamped.sortedBy { it.second }.take(stamped.size - MAX).forEach { remove(it.first) }

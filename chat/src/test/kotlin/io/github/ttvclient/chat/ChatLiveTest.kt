@@ -10,7 +10,6 @@ import okhttp3.OkHttpClient
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Hits real Twitch IRC. Run: ./gradlew :chat:test -PliveTests -Pchannel=<login> */
 class ChatLiveTest {
     private val channel = System.getProperty("channel") ?: "caedrel"
 

@@ -22,12 +22,10 @@ data class CategoriesUi(
     val error: String? = null,
 )
 
-/** Top categories, or the ones matching a typed name. Activity scope: query, list and focus survive a trip into a category. */
 class CategoriesViewModel(private val helix: HelixClient) : ViewModel() {
     private val _ui = MutableStateFlow(CategoriesUi())
     val ui: StateFlow<CategoriesUi> = _ui.asStateFlow()
 
-    /** Id of the last focused category, to put focus back after returning. */
     var lastFocused: String? = null
     private var job: Job? = null
 
@@ -78,7 +76,6 @@ data class CategoryUi(
     val loadedAt: Long = 0,
 )
 
-/** Live streams of one category, refreshed every minute while the screen is visible. */
 class CategoryViewModel(private val helix: HelixClient, private val category: Category) : ViewModel() {
     private val _ui = MutableStateFlow(CategoryUi())
     val ui: StateFlow<CategoryUi> = _ui.asStateFlow()

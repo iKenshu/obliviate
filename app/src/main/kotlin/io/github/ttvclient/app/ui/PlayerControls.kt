@@ -36,38 +36,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 
-/** An icon button in the control bar. [value] is its current setting, shown in the caption. */
+internal enum class ControlKind { SeekBack, PlayPause, SeekForward, GoLive, Quality, ChatSize, ChatText, Stats, SecondChannel, Videos, Pin }
+
 internal class Control(
+    val kind: ControlKind,
     val icon: ImageVector,
     val label: String,
     val value: String? = null,
-    /** Choices for a menu above the button; empty means OK acts directly. */
     val choices: List<String> = emptyList(),
     val selected: Int = 0,
     val on: Boolean = false,
     val enabled: Boolean = true,
 )
 
-/**
- * Bottom overlay in the style of streaming players: a low scrim and one slim row. Play/pause and
- * the live pill (control 1, which jumps back to live) sit on the left with the channel, settings
- * on the right from [gapAfter]. Icons are bare; the focused one turns into a white disc with a
- * tooltip above it. [status] is shown only when it is news (loading, paused, error).
- * [menuIndex] is the focused menu row when the focused button's menu is open.
- */
 @Composable
 internal fun PlayerControls(
-    /** Null hides the name: the live player shows it in its header instead. */
     channel: String?,
     status: String?,
-    /** Live: seconds behind the edge, drawn as the pill in slot 1. Null for a VOD. */
     behindLiveSec: Int?,
     controls: List<Control>,
     gapAfter: Int,
     focused: Int,
     menuIndex: Int?,
     modifier: Modifier = Modifier,
-    /** Drawn above the row, e.g. a VOD's progress bar. */
     above: (@Composable () -> Unit)? = null,
 ) {
     Box(
@@ -129,15 +120,10 @@ private fun ControlButton(c: Control, focused: Boolean) {
         contentAlignment = Alignment.Center,
     ) {
         Image(c.icon, contentDescription = c.label, colorFilter = ColorFilter.tint(fg), modifier = Modifier.size(22.dp))
-        // Toggle state shown as a dot, not color alone.
         if (c.on) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(4.dp).background(Signal, CircleShape))
     }
 }
 
-/**
- * Live state and the way back to it, as one control. At the live edge: a red dot and "En vivo".
- * Behind: the delay, and OK jumps forward. Focus inverts it like the icon buttons.
- */
 @Composable
 private fun LivePill(behindLiveSec: Int, focused: Boolean) {
     val live = behindLiveSec <= 0
@@ -157,7 +143,6 @@ private fun LivePill(behindLiveSec: Int, focused: Boolean) {
     }
 }
 
-/** Small label above the focused button; takes no layout space. */
 @Composable
 private fun Tooltip(text: String, alignEnd: Boolean) {
     Text(
@@ -169,14 +154,12 @@ private fun Tooltip(text: String, alignEnd: Boolean) {
     )
 }
 
-/** Places the content above its anchor without taking layout space, so the row never shifts. */
 private fun Modifier.floatAbove(alignEnd: Boolean) = layout { m, constraints ->
     val p = m.measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = Int.MAX_VALUE, maxHeight = Int.MAX_VALUE))
     val anchor = 40.dp.roundToPx()
     layout(0, 0) { p.place(if (alignEnd) anchor - p.width else 0, -p.height - 8.dp.roundToPx()) }
 }
 
-/** Choices for the focused button, opening upward from it. */
 @Composable
 private fun ChoiceMenu(c: Control, focused: Int, alignEnd: Boolean) {
     Column(
@@ -229,5 +212,4 @@ internal object Icons {
     val Check = icon("check", "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z")
 }
 
-/** Gap between the content above the row and the row: room for a tooltip so it never covers that content. */
 private val TooltipClearance = 38.dp

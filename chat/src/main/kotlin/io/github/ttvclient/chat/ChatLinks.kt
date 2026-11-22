@@ -8,8 +8,6 @@ data class LinkMeta(val url: String, val host: String, val title: String? = null
 
 object ChatLinks {
 
-    // Scheme links, `www.` links, and bare `domain.tld/...` for a few TLDs chat actually uses.
-    // Bare domains need a path or a known TLD so "lol.xd" or "v1.2" don't turn blue.
     private val LINK = Regex(
         """(?:https?://|www\.)[^\s<>"]+""" +
             """|\b(?:[a-z0-9-]+\.)+(?:com|tv|gg|io|net|org|be|ly|co|me|app|dev|gl|link|xyz)(?![a-z0-9.-]*[a-z0-9])(?:/[^\s<>"]*)?""",
@@ -18,21 +16,27 @@ object ChatLinks {
     private val TRAILING = ".,;:!?)]}'\"".toSet()
 
     fun find(text: String): List<LinkRange> = LINK.findAll(text).mapNotNull { m ->
-        var end = m.range.last + 1
-        // Sentence punctuation after a link isn't part of it; keep `)` if the link opened one.
-        while (end > m.range.first && text[end - 1] in TRAILING) {
-            if (text[end - 1] == ')' && text.substring(m.range.first, end).count { it == '(' } >
-                text.substring(m.range.first, end - 1).count { it == ')' }
+        val start = m.range.first
+        val end = trimTrailingPunctuation(text, start, m.range.last + 1)
+        val raw = text.substring(start, end)
+        if (isEmailTail(text, start) || raw.length < 4) return@mapNotNull null
+        val url = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw else "https://$raw"
+        LinkRange(url, start, end)
+    }.toList()
+
+    private fun isEmailTail(text: String, start: Int) = start > 0 && text[start - 1] == '@'
+
+    /** Drops sentence punctuation after a link, but keeps a `)` that closes a `(` inside it. */
+    private fun trimTrailingPunctuation(text: String, start: Int, endExclusive: Int): Int {
+        var end = endExclusive
+        while (end > start && text[end - 1] in TRAILING) {
+            if (text[end - 1] == ')' && text.substring(start, end).count { it == '(' } >
+                text.substring(start, end - 1).count { it == ')' }
             ) break
             end--
         }
-        val raw = text.substring(m.range.first, end)
-        // Skip emails and things glued to a word before them ("foo@bar.com", "x.com" inside "abc.x.com" is fine).
-        if (m.range.first > 0 && text[m.range.first - 1] == '@') return@mapNotNull null
-        if (raw.length < 4) return@mapNotNull null
-        val url = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw else "https://$raw"
-        LinkRange(url, m.range.first, end)
-    }.toList()
+        return end
+    }
 
     fun host(url: String): String =
         url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')

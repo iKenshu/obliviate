@@ -23,31 +23,22 @@ data class FollowingUi(
     val loading: Boolean = true,
     val following: Following? = null,
     val error: String? = null,
-    /** Changes on every successful load; busts the thumbnail cache so previews stay current. */
     val loadedAt: Long = 0,
-    /** Most watched streams on Twitch, minus followed ones; shown below the followed live cards. */
     val popular: List<LiveChannel> = emptyList(),
-    /** Profile picture of the signed-in account; fetched once and kept across refreshes. */
     val avatar: String? = null,
 )
 
-/**
- * Followed channels for the signed-in user. Lives at activity scope so the list, scroll position
- * and focused card survive a trip into the player and back.
- */
 class FollowingViewModel(private val helix: HelixClient, private val session: TwitchSession) : ViewModel() {
 
     private val _ui = MutableStateFlow(FollowingUi())
     val ui: StateFlow<FollowingUi> = _ui.asStateFlow()
 
-    /** Login of the last focused card, to put focus back there when returning from the player. */
     var lastFocused: String? = null
     var scrollIndex = 0
     var scrollOffset = 0
 
     private var job: Job? = null
 
-    /** Loads now and then every minute until [stop]. Called while the screen is visible. */
     fun start() {
         job?.cancel()
         job = viewModelScope.launch {
@@ -79,7 +70,6 @@ class FollowingViewModel(private val helix: HelixClient, private val session: Tw
         try {
             val avatar = _ui.value.avatar ?: runCatching { helix.myAvatar() }.getOrNull()
             val (following, top) = coroutineScope {
-                // Popular is extra: if it fails the followed list still shows.
                 val top = async { runCatching { helix.topStreams() }.getOrDefault(emptyList()) }
                 helix.following() to top.await()
             }
@@ -91,7 +81,7 @@ class FollowingViewModel(private val helix: HelixClient, private val session: Tw
         } catch (e: CancellationException) {
             throw e
         } catch (e: SignedOutException) {
-            _ui.update { it.copy(loading = false) } // the activity switches to the login screen
+            _ui.update { it.copy(loading = false) }
         } catch (e: Exception) {
             Log.w("Following", "load failed", e)
             val offline = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException

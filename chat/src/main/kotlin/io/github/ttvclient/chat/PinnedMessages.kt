@@ -75,7 +75,7 @@ class PinnedMessages(
         }.toString()
         val body = withContext(Dispatchers.IO) {
             val req = Request.Builder().url(gqlUrl)
-                .header("Client-ID", CLIENT_ID)
+                .header("Client-ID", VodChatClient.WEB_CLIENT_ID)
                 .post(query.toRequestBody("application/json".toMediaType()))
                 .build()
             http.newCall(req).execute().use { if (it.isSuccessful) it.body?.string() else null }
@@ -124,12 +124,9 @@ class PinnedMessages(
     companion object {
         const val GQL_URL = "https://gql.twitch.tv/gql"
         const val PUBSUB_URL = "wss://pubsub-edge.twitch.tv/v1"
-        /** The public web client's ID, the same one the player uses. */
-        private const val CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"
         private const val PING_MS = 240_000L
         private const val RECONNECT_MS = 5_000L
 
-        /** First non-expired pin in a GQL response, or null. */
         internal fun parse(body: String, now: Instant = Instant.now()): PinnedMessage? {
             val edges = Json.parseToJsonElement(body).jsonObject["data"]?.jsonObject
                 ?.get("channel")?.takeIf { it is JsonObject }?.jsonObject

@@ -41,7 +41,6 @@ class TwitchBackupPlaylist(
     private var resolvedAt = 0L
     private var pickedName = ""
 
-    /** When each type last served ads or failed; it sits out [COOLDOWN_MS] unless every type is cooling. */
     private val failedAt = HashMap<Int, Long>()
 
     /** Player type and rendition of the last playlist returned, for diagnostics. */
@@ -71,7 +70,7 @@ class TwitchBackupPlaylist(
                 return text
             }
             failedAt[index] = clock()
-            if (text != null && fallback == null) fallback = text // still useful for its live segments
+            if (text != null && fallback == null) fallback = text
             index = (index + 1) % playerTypes.size
             mediaUrl = null
         }

@@ -16,22 +16,15 @@ import kotlinx.coroutines.launch
 data class SearchUi(
     val query: String = "",
     val loading: Boolean = false,
-    /** Null until a search has finished for [query]; empty means "no matches". */
     val results: List<ChannelHit>? = null,
     val error: String? = null,
 )
 
-/**
- * Channel search by name. Lives at activity scope so the query, results and focused row survive a
- * trip into the player or a channel page and back. Typing is debounced so each keystroke on the
- * TV keyboard doesn't fire a request.
- */
 class SearchViewModel(private val helix: HelixClient) : ViewModel() {
 
     private val _ui = MutableStateFlow(SearchUi())
     val ui: StateFlow<SearchUi> = _ui.asStateFlow()
 
-    /** Login of the last focused result, to put focus back there after returning. */
     var lastFocused: String? = null
 
     private var job: Job? = null

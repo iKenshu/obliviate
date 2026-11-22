@@ -47,7 +47,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
-/** What the HUD shows about playback; updated from player callbacks on the main thread. */
 data class PlayerStats(
     val status: String = "idle",
     val video: String = "-",
@@ -55,45 +54,30 @@ data class PlayerStats(
     val droppedFrames: Int = 0,
     val bufferMs: Long = 0,
     val liveOffsetMs: Long = 0,
-    /** Stalls after playback started; the cost of sitting close to the live edge. */
     val rebuffers: Int = 0,
-    /** Twitch is playing a stitched ad right now. */
     val adBreak: Boolean = false,
-    /** During the ad we play the backup playlist's live video; false = holding the last frame. */
     val adOnBackup: Boolean = false,
-    /** Ad segments dropped (no backup copy) since this player started. */
     val adSegmentsRemoved: Long = 0,
-    /** Ad segments replaced with backup video since this player started. */
     val adSegmentsReplaced: Long = 0,
-    /** Times the playlist end moved backwards (a crash trigger); should stay 0. */
     val tailRegressions: Long = 0,
 )
 
-/**
- * Owns one ExoPlayer for a live channel. Resolves the usher URL, plays it with Media3's HLS
- * source over the app's OkHttp client, and re-resolves on errors (tokens expire, edges rotate).
- */
 @OptIn(UnstableApi::class)
 class PlayerViewModel(
     context: Context,
     http: OkHttpClient,
     val channel: String,
-    /** 0 = let the player choose; otherwise cap the rendition height (e.g. 720 on weak TVs). */
-    maxHeight: Int,
+    maxHeight: Int?,
 ) : ViewModel() {
 
     private val streams = TwitchStreamClient(http)
 
-    // Same connection pool, but no HTTP cache: video segments would just churn the 10 MB JSON cache.
     private val videoHttp = http.newBuilder().cache(null).build()
 
-    // During ads, plays the same segments as another player type sees them (often ad-free).
-    // The backup playlist is polled on its own thread, so the filter never blocks the main refresh.
     private val twitchBackup = TwitchBackupPlaylist(streams, videoHttp, channel)
     private val backup = BackgroundBackupPlaylist(twitchBackup)
     private val ads = AdPlaylistFilter(backup.let { real ->
         if (!BuildConfig.DEBUG) real else io.github.ttvclient.stream.BackupPlaylistSource {
-            // Debug-only diagnostics: what does the backup return during an ad?
             val t = try { real.mediaPlaylist() } catch (e: Throwable) { Log.w("BackupDump", "backup threw $e"); throw e }
             val lines = t?.lines().orEmpty()
             Log.w("BackupDump", "backup pick=${twitchBackup.lastPick} len=${t?.length} extinf=${lines.count { it.startsWith("#EXTINF") }} pdt=${lines.count { it.startsWith("#EXT-X-PROGRAM-DATE-TIME") }} " +
@@ -136,12 +120,11 @@ class PlayerViewModel(
                 // so the bandwidth estimate equals the stream bitrate and ABR walks down to 160p.
                 // Play the best rendition that fits the screen (or maxHeight) instead.
                 .setForceHighestSupportedBitrate(true)
-                .apply { if (maxHeight > 0) setMaxVideoSize(Int.MAX_VALUE, maxHeight) }
+                .apply { if (maxHeight != null) setMaxVideoSize(Int.MAX_VALUE, maxHeight) }
                 .build()
             playWhenReady = true
         }
 
-    /** Quality, chat width and chat text: shared with the VOD player. */
     val options = PlayerOptions(context, player)
     val qualities: StateFlow<List<Quality>> get() = options.qualities
     val quality: StateFlow<Quality?> get() = options.quality
@@ -152,7 +135,6 @@ class PlayerViewModel(
     fun toggleChat() = options.toggleChat()
     fun setChatText(v: ChatText) = options.setChatText(v)
 
-    /** True while the viewer has paused; the stream keeps going and we fall behind live. */
     private val _paused = MutableStateFlow(false)
     val paused: StateFlow<Boolean> = _paused.asStateFlow()
 
@@ -160,13 +142,9 @@ class PlayerViewModel(
         player.playWhenReady = !player.playWhenReady
     }
 
-    /** Jump to the live edge and play, e.g. after a pause or a long rebuffer. */
     fun goLive() {
         seekToLiveEdge()
         player.playWhenReady = true
-        // One seek can miss: the target segment may not have arrived yet (playback stalls and
-        // ExoPlayer raises its target offset), or the playlist moved while seeking. Check the
-        // result, seek again once, and as a last resort restart the stream, which starts at the edge.
         goLiveJob?.cancel()
         goLiveJob = viewModelScope.launch {
             repeat(2) { attempt ->
@@ -180,11 +158,6 @@ class PlayerViewModel(
 
     private var goLiveJob: Job? = null
 
-    /**
-     * Lands [GO_LIVE_OFFSET_MS] behind the newest segment. `seekToDefaultPosition` would land at
-     * the 2 s default target; the window end already includes the prefetch segments, so 1.5 s
-     * still falls inside a finished segment and the next one streams in as it is encoded.
-     */
     private fun seekToLiveEdge() {
         val timeline = player.currentTimeline
         if (timeline.isEmpty) return player.seekToDefaultPosition()
@@ -217,19 +190,16 @@ class PlayerViewModel(
 
             override fun onPlayerError(error: PlaybackException) {
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-                    // Fell behind the playlist window (slow network, long pause): jump to live edge.
                     player.seekToDefaultPosition()
                     player.prepare()
                     return
                 }
                 update { it.copy(status = "error ${error.errorCodeName}") }
-                // Expired token (403), edge gone (404), network drop: get a fresh URL.
                 load(retryDelayMs = (2_000L shl failures.coerceAtMost(4)))
                 failures++
             }
         })
         if (BuildConfig.DEBUG) player.addAnalyticsListener(object : AnalyticsListener {
-            // Debug-only: why does playback sometimes freeze after an ad break?
             private fun tag(t: AnalyticsListener.EventTime) = "pos=${t.currentPlaybackPositionMs} buf=${t.totalBufferedDurationMs}"
             override fun onPlaybackStateChanged(t: AnalyticsListener.EventTime, state: Int) { Log.w("PlayerDump", "state=${stateName(state)} ${tag(t)}") }
             override fun onIsPlayingChanged(t: AnalyticsListener.EventTime, isPlaying: Boolean) { Log.w("PlayerDump", "isPlaying=$isPlaying ${tag(t)}") }
@@ -246,7 +216,6 @@ class PlayerViewModel(
             override fun onVideoCodecError(t: AnalyticsListener.EventTime, e: Exception) { Log.w("PlayerDump", "VIDEO CODEC ERROR", e) }
         })
         if (BuildConfig.DEBUG) viewModelScope.launch {
-            // Every 5 s: where playback is, so a freeze shows as a position that stops moving.
             while (true) {
                 delay(5_000)
                 Log.w("PlayerDump", "tick state=${stateName(player.playbackState)} playWhenReady=${player.playWhenReady} loading=${player.isLoading} " +
@@ -278,9 +247,6 @@ class PlayerViewModel(
             var frozenStep = 0
             while (true) {
                 delay(1_000)
-                // An ad break buffers far more video than usual, so playback comes out of it 15 s or
-                // more behind live. Once the break is over, jump to the live edge, but only if we
-                // really are that far behind: a short lag is normal and a seek costs a rebuffer.
                 val inBreak = ads.inAdBreak
                 val now = SystemClock.elapsedRealtime()
                 if (wasInBreak && !inBreak) catchUpUntil = now + CATCH_UP_WINDOW_MS
@@ -293,9 +259,6 @@ class PlayerViewModel(
                         seekToLiveEdge()
                     }
                 }
-                // Safety net for any freeze outside an ad break (for example the stream stays in
-                // "buffering" once a break ends): first jump to the live edge, then start over with
-                // a fresh token. During a break the wait is intended (see PLAYLIST_STUCK_COEFFICIENT).
                 if (!inBreak && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING) {
                     if (stuckSince == 0L) stuckSince = now
                     val stuckFor = now - stuckSince
@@ -310,10 +273,6 @@ class PlayerViewModel(
                         load(retryDelayMs = 0)
                     }
                 } else { stuckSince = 0; stuckStep = 0 }
-                // Frozen picture: the state says "playing" but the position stops moving. Seen at the
-                // first backup segment of an ad break (a format switch the decoder never gets past),
-                // with the buffer filling up behind it. Seek to live to make the decoder start over,
-                // and reload if that doesn't unfreeze it. Applies inside ad breaks too.
                 val pos = player.currentPosition
                 if (pos != lastPos || !player.playWhenReady || player.playbackState != Player.STATE_READY) {
                     lastPos = pos; lastPosAt = now; frozenStep = 0
@@ -329,8 +288,6 @@ class PlayerViewModel(
                         load(retryDelayMs = 0)
                     }
                 }
-                // Speeding up (1.08x) takes minutes to recover a long delay. Past a threshold, skip
-                // ahead instead: the stretch in between is dropped, like Twitch's own player does.
                 val behind = player.currentLiveOffset
                 if (!inBreak && player.playWhenReady && behind != C.TIME_UNSET && behind > AUTO_SKIP_THRESHOLD_MS) {
                     if (behindSince == 0L) behindSince = now
@@ -340,8 +297,6 @@ class PlayerViewModel(
                         seekToLiveEdge()
                     }
                 } else behindSince = 0
-                // The banner follows what is on screen: the player runs 5-18 s behind the newest
-                // segment, so ads.inAdBreak would show it that much early and hide it that much early.
                 val playing = ads.adAt(playingTimeMs() ?: Long.MIN_VALUE)
                 if (BuildConfig.DEBUG && (playing != null) != _stats.value.adBreak) {
                     Log.w("PlayerDump", "banner ${if (playing != null) "ON" else "OFF"} (edge inAdBreak=${ads.inAdBreak} offset=${player.currentLiveOffset}ms)")
@@ -361,10 +316,8 @@ class PlayerViewModel(
         }
     }
 
-    /** Called when the screen becomes visible. Always fetches a fresh token. */
     fun start() = load(retryDelayMs = 0)
 
-    /** Called when the screen is hidden: a live stream can't be resumed later anyway. */
     fun stop() {
         loadJob?.cancel()
         player.stop()
@@ -381,7 +334,7 @@ class PlayerViewModel(
             update { it.copy(status = "resolving") }
             try {
                 val stream = streams.resolve(channel)
-                ads.reset() // new token: new session numbering, often starting with a preroll
+                ads.reset()
                 player.setMediaItem(
                     MediaItem.Builder()
                         .setUri(stream.masterUrl)
@@ -412,7 +365,6 @@ class PlayerViewModel(
         }
     }
 
-    /** Stream time (epoch ms) of the frame being shown, or null before the timeline has dates. */
     private fun playingTimeMs(): Long? {
         val timeline = player.currentTimeline
         if (timeline.isEmpty) return null
@@ -430,35 +382,26 @@ class PlayerViewModel(
     companion object {
         const val TARGET_LIVE_OFFSET_MS = 1_500L
 
-        /** Where "Ir al vivo" lands, behind the newest (prefetch) segment. */
         private const val GO_LIVE_OFFSET_MS = 1_500L
 
-        /** "Ir al vivo" is verified this long after the seek; more than the slack behind means it missed. */
         private const val GO_LIVE_CHECK_MS = 2_500L
         private const val GO_LIVE_SLACK_MS = 1_500L
 
-        /** The control bar offers "Ir al vivo" once playback is this far behind the target. */
         const val SHOW_BEHIND_MS = 1_000L
 
-        /** Behind live by more than this for [AUTO_SKIP_AFTER_MS]: skip to live instead of catching up. */
         private const val AUTO_SKIP_THRESHOLD_MS = 10_000L
         private const val AUTO_SKIP_AFTER_MS = 3_000L
 
-        /** After an ad break, seek to live when playback is more than this far behind. */
         private const val CATCH_UP_THRESHOLD_MS = 12_000L
 
-        /** How long after a break ends we keep checking before giving up. */
         private const val CATCH_UP_WINDOW_MS = 30_000L
 
-        /** Stuck in buffering outside an ad break for this long: seek to live; then reload at the second. */
         private const val STUCK_SEEK_MS = 8_000L
         private const val STUCK_RELOAD_MS = 20_000L
 
-        /** Playing but the position hasn't moved for this long: seek to live; then reload at the second. */
         private const val FROZEN_SEEK_MS = 5_000L
         private const val FROZEN_RELOAD_MS = 12_000L
 
-        /** × the 2 s target duration: about 3 minutes, longer than Twitch's usual ad breaks. */
         const val PLAYLIST_STUCK_COEFFICIENT = 90.0
         /** Audio is time-stretched (pitch kept), so a few percent faster is barely noticeable. */
         const val MAX_CATCH_UP_SPEED = 1.08f
@@ -478,10 +421,6 @@ class PlayerViewModel(
     }
 }
 
-/**
- * Feeds every media playlist through [AdPlaylistFilter] and then [LowLatencyPlaylist.rewrite]
- * before ExoPlayer parses it. Order matters: the ad filter decides which prefetch hints survive.
- */
 @OptIn(UnstableApi::class)
 private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) : HlsPlaylistParserFactory {
     private val default = DefaultHlsPlaylistParserFactory()
@@ -494,8 +433,6 @@ private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) :
         previousMediaPlaylist: HlsMediaPlaylist?,
     ): ParsingLoadable.Parser<HlsPlaylist> = wrap(default.createPlaylistParser(multivariantPlaylist, previousMediaPlaylist))
 
-    // Debug-only diagnostics: when the playlist we hand ExoPlayer ends earlier than the previous
-    // one, log both refreshes (before and after our filters) so the shrink can be explained.
     private var prevIn: String? = null
     private var prevOut: String? = null
     private var prevEnd = Long.MIN_VALUE
@@ -508,7 +445,6 @@ private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) :
         if (BuildConfig.DEBUG) {
             dumpIfShrunk(raw, text)
             if (ads.inAdBreak && dumpedAds++ < 3) Log.w("PlaylistDump", "AD IN:\n${summary(raw)}\nAD OUT:\n${summary(text)}")
-            // One compact line per refresh during and for 3 min after an ad break.
             val now = System.currentTimeMillis()
             if (ads.inAdBreak || ads.onBackup) lastAdAt = now
             if (now - lastAdAt < 180_000) Log.w("PlaylistDump", "refresh ${compact(raw)} => ${compact(text)} ad(in=${ads.inAdBreak} backup=${ads.onBackup})")
@@ -532,7 +468,6 @@ private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) :
         prevIn = raw; prevOut = out; prevEnd = end
     }
 
-    /** seq, segment count, where discontinuities sit, and the first and last stamps. */
     private fun compact(text: String): String {
         val lines = text.lines()
         val seq = lines.firstOrNull { it.startsWith("#EXT-X-MEDIA-SEQUENCE:") }?.substringAfter(':')
@@ -544,7 +479,6 @@ private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) :
         return "seq=$seq dseq=$dseq n=$n disc@$disc pdt=${pdt.firstOrNull()}..${pdt.lastOrNull()} adInf=$ads"
     }
 
-    /** One short line per playlist line, with URLs cut to their tail. */
     private fun summary(text: String?): String = text.orEmpty().lines().filter { it.isNotBlank() }.joinToString("\n") {
         when {
             it.startsWith("#EXT-X-DATERANGE") -> it.take(110)

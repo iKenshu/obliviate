@@ -24,17 +24,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
-/**
- * One muted ExoPlayer that plays the focused live card on the home screen. Quality is capped at
- * [maxHeight] and 30 fps to keep CPU down; playback stops by itself after [MAX_PLAY_MS]; no ad filtering and no
- * low-latency tricks: it is a few seconds of picture, muted, and is dropped as soon as focus moves.
- */
 @OptIn(UnstableApi::class)
 class FocusPreview(
     context: Context,
     http: OkHttpClient,
     private val maxHeight: Int = 480,
-    /** Stop by itself after this long; null keeps playing (the picture-in-picture window) and retries on errors. */
     private val maxPlayMs: Long? = MAX_PLAY_MS,
 ) {
     private val streams = TwitchStreamClient(http)
@@ -50,17 +44,14 @@ class FocusPreview(
             trackSelectionParameters = trackSelectionParameters.buildUpon()
                 .setForceHighestSupportedBitrate(true)
                 .setMaxVideoSize(Int.MAX_VALUE, maxHeight)
-                // Same 720p, half the frames to decode and composite; a still-moving preview needs no 60.
                 .setMaxVideoFrameRate(30)
                 .build()
             playWhenReady = true
         }
 
-    /** The channel being previewed; null when idle. */
     var channel: String? by mutableStateOf(null)
         private set
 
-    /** True once the first frame of [channel] is on screen. */
     var showing: Boolean by mutableStateOf(false)
         private set
 
@@ -89,7 +80,6 @@ class FocusPreview(
                 val stream = streams.resolve(login)
                 player.setMediaItem(MediaItem.Builder().setUri(stream.masterUrl).setMimeType(MimeTypes.APPLICATION_M3U8).build())
                 player.prepare()
-                // A preview is a peek, not a viewing: after a while the card goes back to its still.
                 if (maxPlayMs != null) {
                     delay(maxPlayMs)
                     stop(login)
@@ -97,7 +87,6 @@ class FocusPreview(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Offline or rate limited: the card just keeps its still thumbnail.
                 if (channel == login) channel = null
             }
         }

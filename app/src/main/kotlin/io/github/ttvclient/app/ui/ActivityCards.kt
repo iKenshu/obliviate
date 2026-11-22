@@ -39,7 +39,6 @@ import java.util.Locale
 
 private val CardShape = RoundedCornerShape(4.dp)
 
-/** Seconds left until [endsAtMs], ticking once a second; null when unknown or not [running]. */
 @Composable
 private fun secondsLeft(endsAtMs: Long?, running: Boolean): Long? {
     if (endsAtMs == null || !running) return null
@@ -55,7 +54,6 @@ private fun secondsLeft(endsAtMs: Long?, running: Boolean): Long? {
 
 private fun clock(s: Long) = String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
 
-/** A channel poll: each choice with its share of the votes. Informational; it never takes focus. */
 @Composable
 internal fun PollCard(poll: Poll, scale: Float, modifier: Modifier = Modifier) {
     val left = secondsLeft(poll.endsAtMs, !poll.finished)
@@ -76,7 +74,6 @@ internal fun PollCard(poll: Poll, scale: Float, modifier: Modifier = Modifier) {
     }
 }
 
-/** A channel prediction: the outcomes with their share of the points, and the winner once resolved. */
 @Composable
 internal fun PredictionCard(p: Prediction, scale: Float, modifier: Modifier = Modifier) {
     val left = secondsLeft(p.locksAtMs, p.status == PredictionStatus.ACTIVE)
@@ -107,10 +104,6 @@ internal fun PredictionCard(p: Prediction, scale: Float, modifier: Modifier = Mo
 
 private val Gold = Color(0xFFE8B84A)
 
-/**
- * A hype train in two short lines: level (it bumps when it changes), and a thin progress bar.
- * Gold only for a golden train; the clock turns [Signal] in the last minute (a warning).
- */
 @Composable
 internal fun TrainCard(t: HypeTrain, scale: Float, modifier: Modifier = Modifier) {
     val left = secondsLeft(t.expiresAtMs, !t.ended)
@@ -147,7 +140,6 @@ private fun CardHeader(label: String, status: String, scale: Float) {
     }
 }
 
-/** One answer: name and value on a line, a thin bar under it. The leader is lavender, the rest muted. */
 @Composable
 private fun Option(title: String, value: String, share: Float, leading: Boolean, scale: Float) {
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {

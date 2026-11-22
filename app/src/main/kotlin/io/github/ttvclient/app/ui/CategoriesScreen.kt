@@ -53,10 +53,6 @@ import io.github.ttvclient.app.player.FocusPreview
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/**
- * Browse by game. Top categories as box art; typing in the field searches by name. OK opens that
- * category's live streams. DOWN in the field moves focus to the grid (the text field swallows it).
- */
 @Composable
 fun CategoriesScreen(vm: CategoriesViewModel, onOpen: (Category) -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -65,7 +61,6 @@ fun CategoriesScreen(vm: CategoriesViewModel, onOpen: (Category) -> Unit) {
     val target = vm.lastFocused ?: ui.categories.firstOrNull()?.id
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        // Coming back from a category: onto that tile. First visit: onto the field.
         val ok = vm.lastFocused != null && runCatching { gridFocus.requestFocus() }.isSuccess
         if (!ok) runCatching { fieldFocus.requestFocus() }
     }
@@ -129,7 +124,6 @@ private fun CategoryTile(c: Category, modifier: Modifier, onClick: () -> Unit) {
             modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f),
             contentScale = ContentScale.Crop,
         )
-        // Two lines always reserved so focusing never reflows the grid.
         Text(
             c.name, Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
@@ -138,7 +132,6 @@ private fun CategoryTile(c: Category, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
-/** Live streams in one category; OK opens the player, long press the channel page. */
 @Composable
 fun CategoryScreen(
     vm: CategoryViewModel,

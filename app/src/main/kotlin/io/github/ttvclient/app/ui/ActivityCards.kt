@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import io.github.ttvclient.chat.HypeTrain
+import io.github.ttvclient.chat.TrainKind
 import io.github.ttvclient.chat.Poll
 import io.github.ttvclient.chat.Prediction
 import io.github.ttvclient.chat.PredictionStatus
@@ -127,7 +128,7 @@ internal fun TrainCard(t: HypeTrain, scale: Float, modifier: Modifier = Modifier
                 "Nivel ${t.level}", Modifier.graphicsLayer { scaleX = bump.value; scaleY = bump.value; transformOrigin = TransformOrigin(0f, 0.5f) },
                 color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp * scale,
             )
-            Caps(if (t.golden) "Tren dorado" else "Tren de hype", Muted, 11.sp * scale, Modifier.weight(1f).padding(start = 8.dp))
+            Caps(when { t.golden -> "Tren dorado"; t.kind == TrainKind.TREASURE -> "Tren del tesoro"; else -> "Tren de hype" }, Muted, 11.sp * scale, Modifier.weight(1f).padding(start = 8.dp))
             if (t.ended) Text("Terminó", color = Muted, fontSize = 12.sp * scale)
             else left?.let { Text(clock(it), color = if (it < 60) Signal else Ink, fontSize = 13.sp * scale, fontWeight = FontWeight.SemiBold) }
         }

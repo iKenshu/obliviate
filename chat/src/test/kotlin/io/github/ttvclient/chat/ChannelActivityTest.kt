@@ -84,4 +84,13 @@ class ChannelActivityTest {
         assertEquals(2, ChannelActivity().apply(start).apply(end).train!!.level)
         assertNull(ChannelActivityFeed.parse(train("hype-train-conductor-update", """{"progress":{}}""")))
     }
+
+    @Test fun `hype train type comes from any field that names it`() {
+        fun kind(data: String) = (ChannelActivityFeed.parse(train("hype-train-start", data)) as ActivityUpdate.TrainUpdate).train
+        val p = """"progress":{"level":{"value":1},"value":1,"goal":2}"""
+        assertEquals(TrainKind.GOLDEN, kind("""{"config":{"type":"GOLDEN_KAPPA"},$p}""").kind)
+        assertTrue(kind("""{"config":{"type":"GOLDEN_KAPPA"},$p}""").golden)
+        assertEquals(TrainKind.TREASURE, kind("""{"train_type":"treasure",$p}""").kind)
+        assertEquals(TrainKind.REGULAR, kind("""{"is_golden_kappa_train":false,$p}""").kind)
+    }
 }

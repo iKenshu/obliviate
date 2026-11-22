@@ -70,7 +70,11 @@ data class HypeTrain(
     val golden: Boolean,
     val ended: Boolean,
     val last: TrainContribution? = null,
+    /** Twitch's train type when the message names one: [TrainKind.GOLDEN], [TrainKind.TREASURE] or regular. */
+    val kind: TrainKind = if (golden) TrainKind.GOLDEN else TrainKind.REGULAR,
 )
+
+enum class TrainKind { REGULAR, GOLDEN, TREASURE }
 
 /** What a channel is running right now: at most one poll, one prediction and one hype train. */
 data class ChannelActivity(val poll: Poll? = null, val prediction: Prediction? = null, val train: HypeTrain? = null) {
@@ -98,6 +102,7 @@ fun ChannelActivity.apply(u: ActivityUpdate): ChannelActivity = when (u) {
                 goal = if (u.train.ended && train != null) train.goal else u.train.goal,
                 expiresAtMs = u.train.expiresAtMs ?: train?.expiresAtMs,
                 golden = u.train.golden || train?.golden == true,
+                kind = if (u.train.kind != TrainKind.REGULAR) u.train.kind else train?.kind ?: TrainKind.REGULAR,
                 last = u.train.last ?: train?.last,
             ),
         )
@@ -245,13 +250,27 @@ class ChannelActivityFeed(
             val level = ((progress?.get("level") as? JsonObject)?.long("value") ?: 1L).toInt()
             val expires = d.str("expires_at")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
                 ?: progress?.long("remaining_seconds")?.let { System.currentTimeMillis() + it * 1000 }
+            // The type's field name isn't documented, so take it from any string value that names one.
+            val kind = trainKind(d)
             return ActivityUpdate.TrainUpdate(
                 HypeTrain(
                     level, progress?.long("value") ?: 0L, progress?.long("goal") ?: 0L, expires,
-                    golden = (d["is_golden_kappa_train"] as? JsonPrimitive)?.contentOrNull == "true", ended = ended,
+                    golden = (d["is_golden_kappa_train"] as? JsonPrimitive)?.contentOrNull == "true" || kind == TrainKind.GOLDEN,
+                    ended = ended, kind = kind,
                     last = d.str("user_login")?.let { u -> d.str("action")?.let { a -> TrainContribution(u, a, d.long("quantity") ?: 0L) } },
                 ),
             )
+        }
+
+        private fun trainKind(e: JsonElement): TrainKind = when (e) {
+            is JsonPrimitive -> when {
+                !e.isString -> TrainKind.REGULAR
+                e.content.equals("GOLDEN_KAPPA", true) -> TrainKind.GOLDEN
+                e.content.equals("TREASURE", true) -> TrainKind.TREASURE
+                else -> TrainKind.REGULAR
+            }
+            is JsonObject -> e.values.map(::trainKind).firstOrNull { it != TrainKind.REGULAR } ?: TrainKind.REGULAR
+            is JsonArray -> e.map(::trainKind).firstOrNull { it != TrainKind.REGULAR } ?: TrainKind.REGULAR
         }
 
         private fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content

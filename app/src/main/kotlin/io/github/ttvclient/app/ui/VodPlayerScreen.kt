@@ -74,6 +74,7 @@ fun VodPlayerScreen(
     val paused by player.paused.collectAsStateWithLifecycle()
     val positionMs by player.positionMs.collectAsStateWithLifecycle()
     val durationMs by player.durationMs.collectAsStateWithLifecycle()
+    val mutedRanges by player.mutedRanges.collectAsStateWithLifecycle()
     val messages by chat.messages.collectAsStateWithLifecycle()
     val qualities by player.options.qualities.collectAsStateWithLifecycle()
     val quality by player.options.quality.collectAsStateWithLifecycle()
@@ -239,7 +240,7 @@ fun VodPlayerScreen(
                     focused = if (onTimeline) -1 else focused,
                     menuIndex = menuIndex,
                     modifier = Modifier.align(Alignment.BottomStart).graphicsLayer { this.alpha = alpha },
-                    above = { Timeline(positionMs, durationMs, scrubMs, focused = onTimeline) },
+                    above = { Timeline(positionMs, durationMs, scrubMs, mutedRanges, focused = onTimeline) },
                 )
             }
         }
@@ -264,7 +265,7 @@ fun VodPlayerScreen(
  * bubble adds how far the jump is.
  */
 @Composable
-private fun Timeline(positionMs: Long, durationMs: Long, scrubMs: Long?, focused: Boolean) {
+private fun Timeline(positionMs: Long, durationMs: Long, scrubMs: Long?, muted: List<LongRange>, focused: Boolean) {
     fun fractionOf(ms: Long) = if (durationMs > 0) (ms.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val pointMs = scrubMs ?: positionMs
     val barHeight by animateDpAsState(if (focused) 8.dp else 4.dp, tween(120), label = "bar")
@@ -277,6 +278,14 @@ private fun Timeline(positionMs: Long, durationMs: Long, scrubMs: Long?, focused
             Box(Modifier.fillMaxWidth().height(barHeight).background(Color(0x40F2F2EE), RoundedCornerShape(4.dp))) {
                 // Played part, then the stretch a pending jump would skip (ahead or back).
                 Box(Modifier.fillMaxWidth(fractionOf(positionMs)).fillMaxHeight().background(Ink, RoundedCornerShape(4.dp)))
+                // Audio Twitch muted: a warm tick on the bar, wide enough to see on a long VOD.
+                for (r in muted) {
+                    val a = fractionOf(r.first)
+                    Box(
+                        Modifier.offset(x = width * a).width(maxOf(3.dp, width * (fractionOf(r.last) - a)))
+                            .fillMaxHeight().background(MutedMark),
+                    )
+                }
                 if (scrubMs != null) {
                     val a = fractionOf(minOf(positionMs, scrubMs))
                     val b = fractionOf(maxOf(positionMs, scrubMs))
@@ -334,3 +343,6 @@ private fun vodStatusLabel(s: VodStatus): String? = when (s) {
     is VodStatus.Unavailable -> null
     is VodStatus.Error -> "Error de reproducción · reintentando"
 }
+
+/** Timeline tick for audio Twitch muted. */
+private val MutedMark = Color(0xFFD9822B)

@@ -77,6 +77,10 @@ class VodPlayerViewModel(
     private val _durationMs = MutableStateFlow(video.durationSec * 1000L)
     val durationMs: StateFlow<Long> = _durationMs.asStateFlow()
 
+    /** Stretches where Twitch muted the audio, in playhead milliseconds. Marked on the timeline. */
+    private val _mutedRanges = MutableStateFlow<List<LongRange>>(emptyList())
+    val mutedRanges: StateFlow<List<LongRange>> = _mutedRanges.asStateFlow()
+
     private var loadJob: Job? = null
     private var loaded = false
     private var failures = 0
@@ -162,6 +166,7 @@ class VodPlayerViewModel(
                 )
                 player.prepare()
                 loaded = true
+                _mutedRanges.value = streams.vodMutedRanges(url)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: VodUnavailableException) {

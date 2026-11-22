@@ -51,6 +51,20 @@ class TwitchStreamClient(
     suspend fun accessToken(login: String, playerType: String = "site", platform: String = "web"): PlaybackToken =
         token(live = true, id = login, playerType = playerType, platform = platform)
 
+    /** Muted-audio stretches of a VOD, read from any rendition's media playlist; empty when it can't be fetched. */
+    suspend fun vodMutedRanges(masterUrl: String): List<LongRange> = withContext(Dispatchers.IO) {
+        fun get(url: String) = http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            r.body?.string().orEmpty()
+        }
+        try {
+            val media = MasterPlaylist.parse(get(masterUrl)).firstOrNull { !it.isAudioOnly }?.url ?: return@withContext emptyList()
+            MutedSegments.parse(get(media))
+        } catch (e: IOException) {
+            emptyList()
+        }
+    }
+
     /** Token for a past broadcast, highlight or upload. Anonymous, so sub-only VODs are refused by usher. */
     suspend fun vodAccessToken(videoId: String): PlaybackToken =
         token(live = false, id = videoId, playerType = "site", platform = "web")

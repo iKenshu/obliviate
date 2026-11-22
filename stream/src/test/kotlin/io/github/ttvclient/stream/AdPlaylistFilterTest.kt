@@ -245,6 +245,27 @@ class AdPlaylistFilterTest {
         assertEquals(2, f.replacedSegments)
     }
 
+    @Test fun backupSeveralSegmentsBehindWaitsInsteadOfDroppingTheMiddleOnes() {
+        // Seen on the TV: the backup ended 3 segments (6 s) before the main playlist.
+        var backup = playlist(2091, datedLive(24, "backup"), datedLive(26, "backup"), datedLive(28, "backup"), prefetch = null)
+        val f = AdPlaylistFilter { backup }
+        val ads = arrayOf(datedAd(28), datedAd(30), datedAd(32), datedAd(34))
+        val r1 = f.filter(playlist(0, *ads))
+        assertEquals(listOf("https://backup.example/live-28.ts"), r1.uris())
+        assertEquals(0, f.removedSegments)
+        backup = playlist(2093, datedLive(28, "backup"), datedLive(30, "backup"), datedLive(32, "backup"), datedLive(34, "backup"), prefetch = null)
+        val r2 = f.filter(playlist(0, *ads))
+        assertEquals(4, r2.uris().size)
+        assertEquals(0, f.removedSegments)
+    }
+
+    @Test fun deadBackupFarBehindStillDropsTheAds() {
+        val backup = playlist(2091, datedLive(0, "backup"), datedLive(2, "backup"), prefetch = null)
+        val f = AdPlaylistFilter { backup }
+        f.filter(playlist(0, datedAd(50), datedAd(52)))
+        assertEquals(2, f.removedSegments)
+    }
+
     @Test fun fmp4BackupSegmentsBringTheirOwnInitSegment() {
         // The ad's init segment sits in the ad's tags; the backup's sits in its header.
         val backupMap = "#EXT-X-MAP:URI=\"https://backup.example/init.mp4\""

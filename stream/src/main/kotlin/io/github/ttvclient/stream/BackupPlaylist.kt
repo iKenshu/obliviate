@@ -39,17 +39,38 @@ class TwitchBackupPlaylist(
     private var index = 0
     private var mediaUrl: String? = null
     private var resolvedAt = 0L
+    private var pickedName = ""
+
+    /** When each type last served ads or failed; it sits out [COOLDOWN_MS] unless every type is cooling. */
+    private val failedAt = HashMap<Int, Long>()
+
+    /** Player type and rendition of the last playlist returned, for diagnostics. */
+    @Volatile var lastPick: String = ""
+        private set
+
+    private fun cooling(i: Int) = failedAt[i]?.let { clock() - it < COOLDOWN_MS } == true
 
     @Synchronized
     override fun mediaPlaylist(): String? {
         var fallback: String? = null
+        val allCooling = playerTypes.indices.all(::cooling)
         repeat(playerTypes.size) {
+            if (!allCooling && cooling(index)) {
+                index = (index + 1) % playerTypes.size
+                mediaUrl = null
+                return@repeat
+            }
             val text = try {
                 fetch()
             } catch (e: IOException) {
                 null
             }
-            if (text != null && !hasAds(text)) return text
+            if (text != null && !hasAds(text)) {
+                failedAt.remove(index)
+                lastPick = "${playerTypes[index].playerType} $pickedName"
+                return text
+            }
+            failedAt[index] = clock()
             if (text != null && fallback == null) fallback = text // still useful for its live segments
             index = (index + 1) % playerTypes.size
             mediaUrl = null
@@ -81,6 +102,7 @@ class TwitchBackupPlaylist(
             ?: video.minByOrNull { it.bandwidth }
             ?: throw IOException("backup master has no video rendition")
         mediaUrl = pick.url
+        pickedName = pick.name
         resolvedAt = clock()
         return pick.url
     }
@@ -91,7 +113,12 @@ class TwitchBackupPlaylist(
             PlayerType("autoplay", "android"),
             PlayerType("popout", "web"),
             PlayerType("picture-by-picture", "web"),
+            PlayerType("mobile_web", "web"),
+            PlayerType("site", "web"),
         )
+
+        /** A type that served ads or failed is skipped this long; ads often clear within seconds. */
+        private const val COOLDOWN_MS = 5_000L
 
         /** Tokens last about 20 minutes; resolve before that. */
         private const val TOKEN_REFRESH_MS = 10 * 60_000L

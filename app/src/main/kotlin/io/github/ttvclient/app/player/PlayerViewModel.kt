@@ -89,13 +89,14 @@ class PlayerViewModel(
 
     // During ads, plays the same segments as another player type sees them (often ad-free).
     // The backup playlist is polled on its own thread, so the filter never blocks the main refresh.
-    private val backup = BackgroundBackupPlaylist(TwitchBackupPlaylist(streams, videoHttp, channel))
+    private val twitchBackup = TwitchBackupPlaylist(streams, videoHttp, channel)
+    private val backup = BackgroundBackupPlaylist(twitchBackup)
     private val ads = AdPlaylistFilter(backup.let { real ->
         if (!BuildConfig.DEBUG) real else io.github.ttvclient.stream.BackupPlaylistSource {
             // Debug-only diagnostics: what does the backup return during an ad?
             val t = try { real.mediaPlaylist() } catch (e: Throwable) { Log.w("BackupDump", "backup threw $e"); throw e }
             val lines = t?.lines().orEmpty()
-            Log.w("BackupDump", "backup len=${t?.length} extinf=${lines.count { it.startsWith("#EXTINF") }} pdt=${lines.count { it.startsWith("#EXT-X-PROGRAM-DATE-TIME") }} " +
+            Log.w("BackupDump", "backup pick=${twitchBackup.lastPick} len=${t?.length} extinf=${lines.count { it.startsWith("#EXTINF") }} pdt=${lines.count { it.startsWith("#EXT-X-PROGRAM-DATE-TIME") }} " +
                 "ads=${t?.contains("stitched-ad")} seq=${lines.firstOrNull { it.startsWith("#EXT-X-MEDIA-SEQUENCE") }} " +
                 "firstPdt=${lines.firstOrNull { it.startsWith("#EXT-X-PROGRAM-DATE-TIME") }} lastPdt=${lines.lastOrNull { it.startsWith("#EXT-X-PROGRAM-DATE-TIME") }}")
             t

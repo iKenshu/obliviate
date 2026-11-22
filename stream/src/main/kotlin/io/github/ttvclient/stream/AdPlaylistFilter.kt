@@ -147,12 +147,15 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
                     s.time != null -> nearestByTime(backupTimed, s.time)
                     else -> backupBySeq[s.seq]
                 }
-                val backupBehind = if (s.time != null) {
-                    backupLastTime != null && backupLastTime < s.time
+                // Seen live: the backup trails the main playlist by 3 to 6 segments, so more than the
+                // last couple of ads have no copy yet. Wait for any that are newer than the backup's
+                // end (up to MAX_DEFER_MS); a gap in the middle of the backup is a real hole.
+                val waitForBackup = if (s.time != null) {
+                    backupLastTime != null && backupLastTime < s.time && s.time - backupLastTime <= MAX_DEFER_MS
                 } else {
-                    backupLastSeq != null && backupLastSeq < s.seq
+                    backupLastSeq != null && backupLastSeq < s.seq && i >= segments.size - DEFER_TAIL
                 }
-                if (s.isAd && swap == null && backupBehind && i >= segments.size - DEFER_TAIL) {
+                if (s.isAd && swap == null && waitForBackup) {
                     cut = i // the backup should have it on the next refresh
                     break
                 }
@@ -314,8 +317,11 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
         const val MAP = "#EXT-X-MAP:"
         val AD_MARKERS = listOf("stitched-ad", "twitch-stitched", "EXT-X-CUE-OUT", "twitch-maf-ad")
 
-        /** Ad segments this close to the end of the window may wait one refresh for the backup. */
+        /** Undated ad segments this close to the end of the window may wait a refresh for the backup. */
         const val DEFER_TAIL = 2
+
+        /** Dated ad segments newer than the backup's end wait for it, unless it is this far behind (dead backup). */
+        const val MAX_DEFER_MS = 30_000L
 
         /** Ads sit on the same 2 s grid as live segments; a little slack for stamps that don't. */
         const val AD_SEGMENT_MS = 2_500L

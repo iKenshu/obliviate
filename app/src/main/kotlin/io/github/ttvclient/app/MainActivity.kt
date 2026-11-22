@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // Separate budgets so a screen full of grid emotes can't starve the chat (and vice versa).
-    private val chatBudget = AnimationBudget(max = 12, recent = 10)
+    private val chatBudget = AnimationBudget(max = Int.MAX_VALUE)
     private val gridBudget = AnimationBudget(max = 8)
 
     override fun onCreate(savedInstanceState: Bundle?) {

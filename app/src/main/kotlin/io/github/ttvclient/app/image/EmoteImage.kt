@@ -129,7 +129,7 @@ private fun SingleEmote(emote: Emote, height: Dp, budget: AnimationBudget?, allo
  * Ticking them together caps redraws at [fps] no matter how many emotes animate.
  */
 object EmoteClock {
-    @Volatile var fps: Int = 15
+    @Volatile var fps: Int = 30
     internal val tick = mutableIntStateOf(0)
     private val subscribers = AtomicInteger()
 
@@ -173,7 +173,12 @@ private class FrameSource(private val drawable: Drawable, width: Int, height: In
     fun start() = (drawable as? Animatable)?.start()
     fun stop() = (drawable as? Animatable)?.stop()
 
-    fun render(): ImageBitmap {
+    private var lastTick = -1
+
+    /** Renders at most once per [tick], so instances sharing this source cost one draw per tick. */
+    fun render(tick: Int = -1): ImageBitmap {
+        if (tick != -1 && tick == lastTick) return image
+        lastTick = tick
         bitmap.eraseColor(0)
         drawable.draw(canvas)
         return image
@@ -184,12 +189,15 @@ private class FrameSource(private val drawable: Drawable, width: Int, height: In
 private fun AnimatedEmote(request: ImageRequest, widthPx: Int, heightPx: Int, description: String, modifier: Modifier) {
     val ctx = LocalPlatformContext.current
     var frames by remember(request) { mutableStateOf<FrameSource?>(null) }
+    val key = remember(request) { "${request.data}@${widthPx}x$heightPx" }
     LaunchedEffect(request) {
         // FrameSource draws on a software canvas, which throws on a HARDWARE bitmap. An "animated"
         // emote can still decode to a single still frame (a BitmapDrawable), so never allow those.
         val soft = request.newBuilder().allowHardware(false).build()
+        SharedFrames.peek(key)?.let { frames = SharedFrames.acquire(key) { it }; return@LaunchedEffect }
         val image = (ctx.imageLoader.execute(soft) as? SuccessResult)?.image ?: return@LaunchedEffect
-        frames = FrameSource(image.asDrawable(ctx.resources), widthPx, heightPx)
+        val create = { FrameSource(image.asDrawable(ctx.resources), widthPx, heightPx) }
+        frames = SharedFrames.acquire(key, create)
     }
     DisposableEffect(frames) {
         val f = frames
@@ -199,7 +207,7 @@ private fun AnimatedEmote(request: ImageRequest, widthPx: Int, heightPx: Int, de
         }
         onDispose {
             if (f != null) {
-                f.stop()
+                SharedFrames.release(key)
                 EmoteClock.unsubscribe()
             }
         }
@@ -213,10 +221,32 @@ private fun AnimatedEmote(request: ImageRequest, widthPx: Int, heightPx: Int, de
             .drawBehind {
                 val f = frames ?: return@drawBehind
                 // Reading the tick here invalidates only this node's draw, never recomposition.
-                EmoteClock.tick.intValue
-                drawImage(f.render(), dstSize = IntSize(size.width.toInt(), size.height.toInt()))
+                val tick = EmoteClock.tick.intValue
+                drawImage(f.render(tick), dstSize = IntSize(size.width.toInt(), size.height.toInt()))
             },
     )
+}
+
+/**
+ * One FrameSource per (url, size), shared by every instance of that emote: the animation decodes
+ * and renders once per tick however many times the emote is on screen.
+ */
+private object SharedFrames {
+    private class Entry(val source: FrameSource, var refs: Int)
+    private val map = HashMap<String, Entry>()
+
+    @Synchronized fun acquire(key: String, create: () -> FrameSource): FrameSource {
+        val e = map.getOrPut(key) { Entry(create(), 0) }
+        e.refs++
+        return e.source
+    }
+
+    @Synchronized fun peek(key: String): FrameSource? = map[key]?.source
+
+    @Synchronized fun release(key: String) {
+        val e = map[key] ?: return
+        if (--e.refs <= 0) { e.source.stop(); map.remove(key) }
+    }
 }
 
 /**

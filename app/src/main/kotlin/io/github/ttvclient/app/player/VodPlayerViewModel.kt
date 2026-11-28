@@ -71,6 +71,9 @@ class VodPlayerViewModel(
     private val _mutedRanges = MutableStateFlow<List<LongRange>>(emptyList())
     val mutedRanges: StateFlow<List<LongRange>> = _mutedRanges.asStateFlow()
 
+    private val _chapters = MutableStateFlow<List<io.github.ttvclient.stream.VodChapter>>(emptyList())
+    val chapters: StateFlow<List<io.github.ttvclient.stream.VodChapter>> = _chapters.asStateFlow()
+
     private var loadJob: Job? = null
     private var loaded = false
     private var failures = 0
@@ -98,6 +101,7 @@ class VodPlayerViewModel(
                 failures++
             }
         })
+        viewModelScope.launch { _chapters.value = streams.vodChapters(video.id) }
         viewModelScope.launch {
             var ticks = 0
             while (true) {

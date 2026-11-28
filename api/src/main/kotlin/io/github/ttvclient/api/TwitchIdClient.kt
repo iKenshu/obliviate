@@ -1,5 +1,6 @@
 package io.github.ttvclient.api
 
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,7 +18,7 @@ data class DeviceCode(
 
 data class TokenPair(val accessToken: String, val refreshToken: String)
 
-data class TokenInfo(val userId: String, val login: String, val expiresInSec: Int)
+data class TokenInfo(val userId: String, val login: String, val expiresInSec: Int, val scopes: Set<String> = emptySet())
 
 sealed interface DevicePoll {
     data class Authorized(val tokens: TokenPair) : DevicePoll
@@ -94,7 +95,11 @@ class TwitchIdClient(
             Request.Builder().url("$baseUrl/validate").header("Authorization", "OAuth $accessToken").build(),
         )
         return when (r.code) {
-            200 -> parseObject(r.body).let { TokenInfo(it.req("user_id"), it.req("login"), it.int("expires_in") ?: 0) }
+            200 -> parseObject(r.body).let {
+                val scopes = (it["scopes"] as? kotlinx.serialization.json.JsonArray)
+                    ?.mapNotNull { s -> (s as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }?.toSet().orEmpty()
+                TokenInfo(it.req("user_id"), it.req("login"), it.int("expires_in") ?: 0, scopes)
+            }
             401 -> null
             else -> throw IOException("validate HTTP ${r.code}")
         }

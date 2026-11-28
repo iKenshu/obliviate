@@ -68,6 +68,8 @@ fun VodPlayerScreen(
     val positionMs by player.positionMs.collectAsStateWithLifecycle()
     val durationMs by player.durationMs.collectAsStateWithLifecycle()
     val mutedRanges by player.mutedRanges.collectAsStateWithLifecycle()
+    val chapters by player.chapters.collectAsStateWithLifecycle()
+    val chapterIndex = chapters.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
     val messages by chat.messages.collectAsStateWithLifecycle()
     val qualities by player.options.qualities.collectAsStateWithLifecycle()
     val quality by player.options.quality.collectAsStateWithLifecycle()
@@ -111,11 +113,14 @@ fun VodPlayerScreen(
         Control(ControlKind.Quality, Icons.Quality, "Calidad", quality?.label ?: "Auto", listOf("Automática") + qualities.map { it.label }, qualityIndex),
         Control(ControlKind.ChatSize, Icons.Chat, "Chat", chatSize.label, vodChatSizes.map { it.label }, vodChatSizes.indexOf(chatSize)),
         Control(ControlKind.ChatText, Icons.TextSize, "Texto del chat", chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
+    ) + listOfNotNull(
+        if (chapters.size > 1) Control(ControlKind.Chapters, Icons.Chapters, "Capítulos", chapters[chapterIndex].title, chapters.map { it.title }, chapterIndex, choiceImages = chapters.map { it.boxArtUrl }) else null,
     )
     fun choose(control: ControlKind, choice: Int) = when (control) {
         ControlKind.Quality -> player.options.setQuality(if (choice == 0) null else qualities[choice - 1])
         ControlKind.ChatSize -> player.options.setChatSize(vodChatSizes[choice])
         ControlKind.ChatText -> player.options.setChatText(ChatText.entries[choice])
+        ControlKind.Chapters -> player.seekTo(chapters[choice].startMs)
         else -> Unit
     }
     fun activate(i: Int) {
@@ -220,7 +225,7 @@ fun VodPlayerScreen(
             val alpha by animateFloatAsState(if (showControls) 1f else 0f, tween(200), label = "controls")
             if (alpha > 0f) {
                 PlayerControls(
-                    channel = "$channelName · ${player.video.title}",
+                    channel = "$channelName · ${player.video.title}" + if (chapters.size > 1) " · ${chapters[chapterIndex].title}" else "",
                     status = if (paused && status == VodStatus.Playing) "En pausa" else vodStatusLabel(status),
                     behindLiveSec = null,
                     controls = controls,
@@ -228,7 +233,7 @@ fun VodPlayerScreen(
                     focused = if (onTimeline) -1 else focused,
                     menuIndex = menuIndex,
                     modifier = Modifier.align(Alignment.BottomStart).graphicsLayer { this.alpha = alpha },
-                    above = { Timeline(positionMs, durationMs, scrubMs, mutedRanges, focused = onTimeline) },
+                    above = { Timeline(positionMs, durationMs, scrubMs, mutedRanges, chapters.drop(1).map { it.startMs }, focused = onTimeline) },
                 )
             }
         }
@@ -248,7 +253,7 @@ fun VodPlayerScreen(
 }
 
 @Composable
-private fun Timeline(positionMs: Long, durationMs: Long, scrubMs: Long?, muted: List<LongRange>, focused: Boolean) {
+private fun Timeline(positionMs: Long, durationMs: Long, scrubMs: Long?, muted: List<LongRange>, chapterStarts: List<Long>, focused: Boolean) {
     fun fractionOf(ms: Long) = if (durationMs > 0) (ms.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val pointMs = scrubMs ?: positionMs
     val barHeight by animateDpAsState(if (focused) 8.dp else 4.dp, tween(120), label = "bar")
@@ -267,6 +272,7 @@ private fun Timeline(positionMs: Long, durationMs: Long, scrubMs: Long?, muted: 
                             .fillMaxHeight().background(MutedMark),
                     )
                 }
+                for (c in chapterStarts) Box(Modifier.offset(x = width * fractionOf(c)).width(2.dp).fillMaxHeight().background(Color.Black))
                 if (scrubMs != null) {
                     val a = fractionOf(minOf(positionMs, scrubMs))
                     val b = fractionOf(maxOf(positionMs, scrubMs))

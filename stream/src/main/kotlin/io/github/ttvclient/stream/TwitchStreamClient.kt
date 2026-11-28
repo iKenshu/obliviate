@@ -64,6 +64,24 @@ class TwitchStreamClient(
         }
     }
 
+    /** Game-change chapters of a VOD; empty when it has none or the lookup fails (they're a nicety). */
+    suspend fun vodChapters(videoId: String): List<VodChapter> = withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            put("query", "query(\$id: ID!) { video(id: \$id) { moments(momentRequestType: VIDEO_CHAPTER_MARKERS) { edges { node { " +
+                "positionMilliseconds description details { ... on GameChangeMomentDetails { game { displayName boxArtURL(width: 90, height: 120) } } } } } } } }")
+            putJsonObject("variables") { put("id", videoId) }
+        }.toString()
+        try {
+            http.newCall(Request.Builder().url(GQL_URL).header("Client-ID", clientId).post(body.toRequestBody(JSON)).build()).execute().use { r ->
+                if (!r.isSuccessful) emptyList() else parseVodChapters(r.body?.string().orEmpty())
+            }
+        } catch (e: IOException) {
+            emptyList()
+        } catch (e: kotlinx.serialization.SerializationException) {
+            emptyList()
+        }
+    }
+
     /** Token for a past broadcast, highlight or upload. Anonymous, so sub-only VODs are refused by usher. */
     suspend fun vodAccessToken(videoId: String): PlaybackToken =
         token(live = false, id = videoId, playerType = "site", platform = "web")

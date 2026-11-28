@@ -12,7 +12,7 @@ class PrefsTokenStore(context: Context) : TokenStore {
         val refresh = prefs.getString(REFRESH, null) ?: return null
         val userId = prefs.getString(USER_ID, null) ?: return null
         val login = prefs.getString(LOGIN, null) ?: return null
-        return Account(access, refresh, userId, login)
+        return Account(access, refresh, userId, login, prefs.getStringSet(SCOPES, null).orEmpty())
     }
 
     override fun save(account: Account?) {
@@ -22,6 +22,7 @@ class PrefsTokenStore(context: Context) : TokenStore {
                 .putString(REFRESH, account.refreshToken)
                 .putString(USER_ID, account.userId)
                 .putString(LOGIN, account.login)
+                .putStringSet(SCOPES, account.scopes)
         }.commit() // refresh tokens are single use: losing the new one would sign the user out
     }
 
@@ -30,5 +31,6 @@ class PrefsTokenStore(context: Context) : TokenStore {
         const val REFRESH = "refresh_token"
         const val USER_ID = "user_id"
         const val LOGIN = "login"
+        const val SCOPES = "scopes"
     }
 }

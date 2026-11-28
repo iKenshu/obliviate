@@ -269,6 +269,7 @@ class MainActivity : ComponentActivity() {
             activityFeed = { roomId -> app.channelActivity.watch(roomId) },
             pins = { roomId -> app.pinnedMessages.watch(d.channel, roomId) },
             sourceChannel = { roomId -> app.helix.profile(roomId)?.let { SourceChannel(it.displayName, it.avatar) } },
+            sender = if (app.session.account.value?.canSendChat == true) { roomId, text -> app.helix.sendChatMessage(roomId, text) } else null,
         ) }
         val player = if (d.chatOnly) null else viewModel { PlayerViewModel(app, app.http, d.channel, maxHeight) }
         val monitor = remember {

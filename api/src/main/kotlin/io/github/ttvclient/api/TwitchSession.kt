@@ -12,7 +12,11 @@ data class Account(
     val refreshToken: String,
     val userId: String,
     val login: String,
-)
+    /** Scopes the token was granted. Empty for accounts saved before scopes were recorded. */
+    val scopes: Set<String> = emptySet(),
+) {
+    val canSendChat: Boolean get() = HelixClient.SCOPE_WRITE_CHAT in scopes
+}
 
 /** Where the account survives restarts (SharedPreferences on Android). */
 interface TokenStore {
@@ -49,7 +53,7 @@ class TwitchSession(
     /** Finishes sign-in with tokens from the device flow. */
     suspend fun signIn(tokens: TokenPair): Account {
         val info = id.validate(tokens.accessToken) ?: throw IOException("new token did not validate")
-        val account = Account(tokens.accessToken, tokens.refreshToken, info.userId, info.login)
+        val account = Account(tokens.accessToken, tokens.refreshToken, info.userId, info.login, info.scopes)
         mutex.withLock { set(account) }
         validatedAt = clock()
         return account
@@ -74,9 +78,10 @@ class TwitchSession(
     private suspend fun current(): Account {
         val account = _account.value ?: throw SignedOutException()
         if (clock() - validatedAt < VALIDATE_EVERY_MS) return account
-        if (id.validate(account.accessToken) != null) {
+        id.validate(account.accessToken)?.let { info ->
             validatedAt = clock()
-            return account
+            // Accounts saved before scopes were recorded learn them here.
+            return if (info.scopes == account.scopes) account else mutex.withLock { account.copy(scopes = info.scopes).also(::set) }
         }
         return refreshAfter(account)
     }

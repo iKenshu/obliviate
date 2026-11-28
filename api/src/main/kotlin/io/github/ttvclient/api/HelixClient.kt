@@ -1,7 +1,13 @@
 package io.github.ttvclient.api
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -75,12 +81,15 @@ data class Category(val id: String, val name: String, val boxArtTemplate: String
 /** One chat badge image. [urls] are 1x, 2x and 4x (18, 36 and 72 px). */
 data class ChatBadge(val key: String, val title: String, val urls: List<String>)
 
+/** Twitch's verdict on a sent chat message: [dropReason] says why it was refused, when it was. */
+data class ChatSendResult(val sent: Boolean, val dropReason: String?)
+
 data class UserProfile(val displayName: String, val avatar: String?)
 
 /** Followed channels split for the TV: live ones (most viewers first), then the rest A–Z. */
 data class Following(val live: List<LiveChannel>, val offline: List<FollowedChannel>)
 
-/** The Helix calls the app needs, all as the signed-in user. Needs the `user:read:follows` scope. */
+/** The Helix calls the app needs, all as the signed-in user. Needs `user:read:follows`, plus `user:write:chat` to send. */
 class HelixClient(
     private val http: OkHttpClient,
     private val clientId: String,
@@ -253,6 +262,32 @@ class HelixClient(
         return out
     }
 
+    /** Sends [text] to [broadcasterId]'s chat as the signed-in user. Needs the `user:write:chat` scope. */
+    suspend fun sendChatMessage(broadcasterId: String, text: String): ChatSendResult = session.authorized { account ->
+        val body = buildJsonObject {
+            put("broadcaster_id", broadcasterId)
+            put("sender_id", account.userId)
+            put("message", text)
+        }.toString()
+        val r = http.send(
+            Request.Builder().url("$baseUrl/chat/messages")
+                .header("Client-Id", clientId)
+                .header("Authorization", "Bearer ${account.accessToken}")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build(),
+        )
+        when (r.code) {
+            200 -> parseObject(r.body).objects("data").firstOrNull()?.let {
+                ChatSendResult(
+                    sent = (it["is_sent"] as? JsonPrimitive)?.booleanOrNull == true,
+                    dropReason = (it["drop_reason"] as? JsonObject)?.str("message"),
+                )
+            } ?: throw IOException("Helix chat/messages: empty response")
+            401 -> throw UnauthorizedException()
+            else -> throw IOException("Helix chat/messages HTTP ${r.code}: ${errorMessage(r.body) ?: ""}")
+        }
+    }
+
     private suspend fun get(account: Account, url: String): JsonObject {
         val r = http.send(
             Request.Builder().url(url)
@@ -285,6 +320,7 @@ class HelixClient(
     )
 
     companion object {
-        val SCOPES = listOf("user:read:follows")
+        const val SCOPE_WRITE_CHAT = "user:write:chat"
+        val SCOPES = listOf("user:read:follows", SCOPE_WRITE_CHAT)
     }
 }

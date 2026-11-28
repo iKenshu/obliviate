@@ -66,7 +66,34 @@ class ChatViewModel(
     private val activityFeed: ((roomId: String) -> Flow<ActivityUpdate>)? = null,
     private val pins: ((roomId: String) -> Flow<PinnedMessage?>)? = null,
     private val sourceChannel: (suspend (roomId: String) -> SourceChannel?)? = null,
+    /** Sends [text] to the room as the signed-in user; null when this chat can't send (VOD, signed out, no scope). */
+    private val sender: (suspend (roomId: String, text: String) -> io.github.ttvclient.api.ChatSendResult)? = null,
 ) : ViewModel() {
+
+    val canSend: Boolean get() = sender != null
+
+    private val roomId = MutableStateFlow<String?>(null)
+
+    private val _sendStatus = MutableStateFlow<String?>(null)
+    /** Last send outcome for a toast: null while idle; cleared by [clearSendStatus]. */
+    val sendStatus: StateFlow<String?> = _sendStatus.asStateFlow()
+    fun clearSendStatus() { _sendStatus.value = null }
+
+    private val _recent = MutableStateFlow<List<String>>(emptyList())
+    /** Emote codes sent this session, newest first: the picker lists them before the rest. */
+    val recent: StateFlow<List<String>> = _recent.asStateFlow()
+
+    fun send(text: String) {
+        val post = sender ?: return
+        _recent.update { (listOf(text) + it.filter { c -> c != text }).take(MAX_RECENT) }
+        val room = roomId.value ?: run { _sendStatus.value = "El chat aún no está listo"; return }
+        viewModelScope.launch(Dispatchers.IO) {
+            _sendStatus.value = runCatching { post(room, text) }.fold(
+                { if (it.sent) "Enviado: $text" else "No enviado: ${it.dropReason ?: "rechazado"}" },
+                { "No se pudo enviar: ${it.message}" },
+            )
+        }
+    }
 
     private val _messages = MutableStateFlow<List<UiMessage>>(emptyList())
     val messages: StateFlow<List<UiMessage>> = _messages.asStateFlow()
@@ -139,6 +166,7 @@ class ChatViewModel(
                 is ChatEvent.Disconnected -> _status.value = "reconnecting in ${ev.retryInMs / 1000}s (${ev.reason})"
                 is ChatEvent.RoomState -> if (ev.roomId != loadedRoom) {
                     loadedRoom = ev.roomId
+                    roomId.value = ev.roomId
                     viewModelScope.launch(Dispatchers.IO) {
                         emotes.loadChannel(ev.roomId)
                         emotes.followChannelEmotes(ev.roomId)
@@ -252,6 +280,7 @@ class ChatViewModel(
 
     companion object {
         const val MAX_MESSAGES = 150
+        private const val MAX_RECENT = 5
         private const val SOURCE_WAIT_MS = 1_500L
         private const val RESULT_MS = 20_000L
         private const val OVERDUE_MS = 30_000L

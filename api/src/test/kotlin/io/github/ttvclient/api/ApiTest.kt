@@ -86,6 +86,41 @@ class ApiTest {
         assertEquals(account, store.load())
     }
 
+    @Test fun `sign in records the scopes Twitch granted`() = runBlocking {
+        serve("GET /oauth2/validate" to listOf(ok("""{"client_id":"cid","login":"kevin","user_id":"42","expires_in":14000,"scopes":["user:read:follows","user:write:chat"]}""")))
+        val account = TwitchSession(idClient(), InMemoryTokenStore()).signIn(TokenPair("a1", "r1"))
+        assertTrue(account.canSendChat)
+        assertEquals(setOf("user:read:follows", "user:write:chat"), account.scopes)
+        assertTrue(!oldAccount.canSendChat)
+    }
+
+    @Test fun `sending a chat message posts the sender and room and reports the verdict`() = runBlocking {
+        serve(
+            validate,
+            "POST /helix/chat/messages" to listOf(
+                ok("""{"data":[{"message_id":"m1","is_sent":true}]}"""),
+                ok("""{"data":[{"message_id":"","is_sent":false,"drop_reason":{"code":"msg_duplicate","message":"Your message is a duplicate."}}]}"""),
+            ),
+        )
+        val helix = helix(TwitchSession(idClient(), InMemoryTokenStore(oldAccount)))
+        assertEquals(ChatSendResult(true, null), helix.sendChatMessage("99", "KEKW"))
+        assertEquals(ChatSendResult(false, "Your message is a duplicate."), helix.sendChatMessage("99", "KEKW"))
+        val post = requests.first { it.method == "POST" }
+        assertEquals("""{"broadcaster_id":"99","sender_id":"42","message":"KEKW"}""", post.body.readUtf8())
+        assertEquals("Bearer old-access", post.getHeader("Authorization"))
+    }
+
+    @Test fun `sending without the scope surfaces Twitch's refusal`() = runBlocking {
+        serve(validate, "POST /helix/chat/messages" to listOf(status(401, "Missing scope: user:write:chat")))
+        // 401 triggers one refresh attempt; with no refresh route the call fails instead of sending.
+        try {
+            helix(TwitchSession(idClient(), InMemoryTokenStore(oldAccount))).sendChatMessage("99", "KEKW")
+            fail("expected an exception")
+        } catch (e: java.io.IOException) {
+            assertTrue(e is java.io.IOException)
+        }
+    }
+
     @Test fun `a 401 refreshes once, retries with the new token and stores the new pair`() = runBlocking {
         serve(
             validate,

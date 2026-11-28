@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -79,6 +80,24 @@ fun PlayerScreen(
     val chatSize by player.chatSize.collectAsStateWithLifecycle()
     val chatText by player.chatText.collectAsStateWithLifecycle()
     val paused by player.paused.collectAsStateWithLifecycle()
+    val channelEmotes by chat.emoteMap.collectAsStateWithLifecycle()
+    val sendStatus by chat.sendStatus.collectAsStateWithLifecycle()
+    val recent by chat.recent.collectAsStateWithLifecycle()
+    val pickable = remember(channelEmotes, recent) {
+        val rest = channelEmotes.channel.values.filter { it.code.first().isLetter() }.sortedWith(compareBy({ it.provider }, { it.code.lowercase() }))
+        recent.mapNotNull { channelEmotes.channel[it] } + rest.filter { it.code !in recent }
+    }
+    var emotesOpen by remember { mutableStateOf(false) }
+    var emoteIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(emotesOpen, emoteIndex, recent) { if (emotesOpen) { delay(EMOTES_IDLE_MS); emotesOpen = false } }
+    LaunchedEffect(sendStatus) { if (sendStatus != null) { delay(SEND_STATUS_MS); chat.clearSendStatus() } }
+    BackHandler(enabled = emotesOpen) { emotesOpen = false }
+    val voice = rememberVoiceInput()
+    BackHandler(enabled = voice.state != VoiceState.Idle) { voice.cancel() }
+    LaunchedEffect(voice.state) { if (voice.state is VoiceState.Error) { delay(SEND_STATUS_MS); voice.cancel() } }
+    val suggestions = remember(voice.state, channelEmotes) {
+        (voice.state as? VoiceState.Confirm)?.let { suggest(it.text, channelEmotes.all.filter { e -> !e.zeroWidth }) }.orEmpty()
+    }
     var showHud by rememberSaveable { mutableStateOf(false) }
 
     var showControls by remember { mutableStateOf(true) }
@@ -135,6 +154,9 @@ fun PlayerScreen(
         ) else null,
     ) + listOfNotNull(
         if (onVideos != null) Control(ControlKind.Videos, Icons.Videos, "VODs") else null,
+    ) + listOfNotNull(
+        if (chat.canSend) Control(ControlKind.Emotes, Icons.Emote, "Enviar emote") else null,
+        if (chat.canSend) Control(ControlKind.Voice, Icons.Mic, "Escribir por voz") else null,
     ) + listOfNotNull(if (pin != null) Control(ControlKind.Pin, Icons.Pin, "Mensaje fijado", on = pinOpen) else null)
     LaunchedEffect(controls.size) { if (focused > controls.lastIndex) focused = controls.lastIndex }
     fun choose(control: ControlKind, choice: Int) = when (control) {
@@ -153,6 +175,8 @@ fun PlayerScreen(
             c.kind == ControlKind.Stats -> showHud = !showHud
             c.kind == ControlKind.Videos -> onVideos?.invoke()
             c.kind == ControlKind.SecondChannel -> pickerOpen = true
+            c.kind == ControlKind.Voice -> { showControls = false; voice.start() }
+            c.kind == ControlKind.Emotes -> { emoteIndex = 0; emotesOpen = true }
             else -> { pinOpen = !pinOpen; pinTouched++ }
         }
     }
@@ -180,6 +204,33 @@ fun PlayerScreen(
                     e.key == Key.DirectionLeft || e.key == Key.DirectionRight
                 if (!isOk && !isArrow) return@onKeyEvent false
                 poke++
+                when (val v = voice.state) {
+                    is VoiceState.Confirm -> when {
+                        e.key == Key.DirectionLeft -> voice.sel = (voice.sel - 1).coerceAtLeast(0)
+                        e.key == Key.DirectionRight -> voice.sel = (voice.sel + 1).coerceAtMost(suggestions.size)
+                        isOk && voice.sel == 0 -> { chat.send(v.text); voice.cancel() }
+                        isOk -> { voice.apply(suggestions[voice.sel - 1]); voice.sel = 0 }
+                    }
+                    is VoiceState.Listening -> if (isOk) voice.stopListening()
+                    is VoiceState.Error -> voice.cancel()
+                    VoiceState.Idle -> {}
+                }
+                if (voice.state != VoiceState.Idle) return@onKeyEvent true
+                if (emotesOpen) {
+                    when (e.key) {
+                        Key.DirectionLeft -> emoteIndex = (emoteIndex - 1).coerceAtLeast(0)
+                        Key.DirectionRight -> emoteIndex = (emoteIndex + 1).coerceAtMost(pickable.lastIndex.coerceAtLeast(0))
+                        Key.DirectionUp -> emoteIndex = (emoteIndex - EMOTE_PAGE).coerceAtLeast(0)
+                        Key.DirectionDown -> emoteIndex = (emoteIndex + EMOTE_PAGE).coerceAtMost(pickable.lastIndex.coerceAtLeast(0))
+                        else -> pickable.getOrNull(emoteIndex)?.let { chat.send(it.code); emoteIndex = 0 }
+                    }
+                    return@onKeyEvent true
+                }
+                if (!showControls && e.key == Key.DirectionRight && chat.canSend && (chatSize.isSide || chatSize == ChatSize.OVERLAY)) {
+                    emoteIndex = 0
+                    emotesOpen = true
+                    return@onKeyEvent true
+                }
                 if (pickerOpen) {
                     val n = candidates?.size ?: 0
                     when (e.key) {
@@ -234,6 +285,13 @@ fun PlayerScreen(
                 Modifier.align(Alignment.TopEnd).padding(top = 27.dp, end = 32.dp).width(352.dp).height(198.dp),
             )
             if (pickerOpen) PipPicker(candidates, pickerIndex, Modifier.align(Alignment.Center))
+            sendStatus?.let {
+                Text(
+                    it, color = Color.White, fontSize = 14.sp, maxLines = 1,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 120.dp)
+                        .background(Color(0xCC000000), RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
             if (showHud) Hud(player.channel, stats, perf, Modifier.align(Alignment.TopStart))
             if (stats.adBreak) {
                 Row(
@@ -269,6 +327,14 @@ fun PlayerScreen(
                         .padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 4.dp),
                 )
             }
+            if (emotesOpen && chatSize == ChatSize.OVERLAY) {
+                EmoteStrip(pickable, emoteIndex, chatBudget, Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 24.dp).width(chatSize.widthDp.dp))
+            }
+            if (voice.state != VoiceState.Idle && !chatSize.isSide) {
+                val m = if (chatSize == ChatSize.OVERLAY) Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 24.dp).width(chatSize.widthDp.dp)
+                else Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp).width(360.dp)
+                VoiceComposer(voice.state, suggestions, voice.sel, chatBudget, m)
+            }
             val alpha by animateFloatAsState(if (showControls) 1f else 0f, tween(200), label = "controls")
             if (alpha > 0f) {
                 NowHeader(
@@ -289,20 +355,31 @@ fun PlayerScreen(
             }
         }
         if (chatSize.isSide) {
-            ChatPanel(
-                messages,
-                chatBudget,
-                textScale = chatText.scale,
-                pin = pin,
-                    pinExpanded = pinOpen,
-                    pinFocused = pinFocused,
-                activity = activity,
-                modifier = Modifier
+            Column(
+                Modifier
                     .width(chatSize.widthDp.dp)
                     .fillMaxHeight()
                     .background(ChatBg)
                     .padding(start = 8.dp, top = 27.dp, end = 32.dp, bottom = 27.dp),
-            )
+            ) {
+                ChatPanel(
+                    messages,
+                    chatBudget,
+                    textScale = chatText.scale,
+                    pin = pin,
+                    pinExpanded = pinOpen,
+                    pinFocused = pinFocused,
+                    activity = activity,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+                if (voice.state != VoiceState.Idle) {
+                    Spacer(Modifier.height(8.dp))
+                    VoiceComposer(voice.state, suggestions, voice.sel, chatBudget)
+                } else if (emotesOpen) {
+                    Spacer(Modifier.height(8.dp))
+                    EmoteStrip(pickable, emoteIndex, chatBudget)
+                }
+            }
         }
     }
 }
@@ -343,6 +420,9 @@ internal fun PreviewSurface(exo: ExoPlayer) {
 
 private const val CONTROLS_IDLE_MS = 5_000L
 private const val PIN_OPEN_MS = 8_000L
+private const val SEND_STATUS_MS = 3_000L
+private const val EMOTES_IDLE_MS = 8_000L
+private const val EMOTE_PAGE = 8
 
 private fun statusLabel(status: String): String? = when {
     status.startsWith("playing") -> null

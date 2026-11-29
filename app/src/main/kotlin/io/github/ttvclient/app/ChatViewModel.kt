@@ -262,10 +262,8 @@ class ChatViewModel(
             userId = userId,
             name = displayName,
             badges = (listOfNotNull(source?.avatarUrl?.let { BadgeImage("source:$originId", source.name, listOf(it)) }) +
-                (badgeMap.resolve((if (sourceRoomId != null) sourceBadges.ifEmpty { this.badges } else this.badges).map { "${it.setId}/${it.version}" }) +
-                    this@ChatViewModel.badges.extraFor(userId))
-                    // The source avatar already takes a slot, so shared chat keeps fewer badges.
-                    .take(if (originId != null) SHARED_CHAT_BADGES else Int.MAX_VALUE)).map { it.asEmote },
+                badgeMap.resolve((if (sourceRoomId != null) sourceBadges.ifEmpty { this.badges } else this.badges).map { "${it.setId}/${it.version}" }) +
+                this@ChatViewModel.badges.extraFor(userId)).map { it.asEmote },
             nameColor = NameColors.readable(color, login),
             isAction = isAction,
             segments = MessageTokenizer.tokenize(shown, twitchEmotes, map).trimBlankText(),
@@ -295,7 +293,6 @@ class ChatViewModel(
         const val MAX_MESSAGES = 150
         private const val MAX_RECENT = 5
         private const val SOURCE_WAIT_MS = 1_500L
-        private const val SHARED_CHAT_BADGES = 2
         private const val RESULT_MS = 20_000L
         private const val OVERDUE_MS = 30_000L
         const val FLUSH_INTERVAL_MS = 120L

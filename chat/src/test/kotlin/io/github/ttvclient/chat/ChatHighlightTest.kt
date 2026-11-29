@@ -108,4 +108,18 @@ class ChatHighlightTest {
         assertNull(plain.highlight)
         assertEquals("reg", plain.login)
     }
+
+    @Test fun sharedChatNoticesAndMilestonesAreModeled() {
+        fun highlight(tags: String) =
+            ChatMessage.fromIrc(IrcMessage.parse("@$tags :tmi.twitch.tv USERNOTICE #chan")!!)!!.highlight
+        assertEquals(
+            ChatHighlight.Sub("Prime", 1, resub = false),
+            highlight("msg-id=sharedchatnotice;source-msg-id=sub;msg-param-sub-plan=Prime"),
+        )
+        assertEquals(
+            ChatHighlight.WatchStreak(10),
+            highlight("msg-id=viewermilestone;msg-param-category=watch-streak;msg-param-value=10"),
+        )
+        assertEquals(ChatHighlight.BitsBadge(1000), highlight("msg-id=bitsbadgetier;msg-param-threshold=1000"))
+    }
 }

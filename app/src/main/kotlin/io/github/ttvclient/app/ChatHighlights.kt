@@ -64,6 +64,14 @@ internal object ChatHighlights {
                 },
             )
             ChatHighlight.FirstMessage -> UiHighlight("Primer mensaje", TEAL)
+            is ChatHighlight.WatchStreak -> UiHighlight(
+                "$name lleva ${h.streams} directos seguidos viendo el canal",
+                TEAL,
+            )
+            is ChatHighlight.BitsBadge -> UiHighlight(
+                "$name desbloqueó la insignia de ${NumberFormat.getIntegerInstance(spanish).format(h.bits)} bits",
+                PURPLE,
+            )
             is ChatHighlight.Other -> m.systemText?.let { UiHighlight(it, GREY) }
         }
     }

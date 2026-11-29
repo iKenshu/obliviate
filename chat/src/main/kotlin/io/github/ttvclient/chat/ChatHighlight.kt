@@ -35,6 +35,12 @@ sealed interface ChatHighlight {
     /** PRIVMSG with `first-msg=1`: the sender's first message in this channel. */
     data object FirstMessage : ChatHighlight
 
+    /** `viewermilestone` watch streak: [streams] watched in a row. */
+    data class WatchStreak(val streams: Int) : ChatHighlight
+
+    /** `bitsbadgetier`: the viewer unlocked the badge for [bits] cheered. */
+    data class BitsBadge(val bits: Int) : ChatHighlight
+
     /** Any other USERNOTICE (`msg-id` kept); the UI shows [ChatMessage.systemText]. */
     data class Other(val msgId: String) : ChatHighlight
 
@@ -44,7 +50,9 @@ sealed interface ChatHighlight {
         internal fun fromUserNotice(tags: Map<String, String>): ChatHighlight {
             fun p(name: String) = tags["msg-param-$name"].orEmpty()
             fun int(name: String) = p(name).toIntOrNull() ?: 0
-            return when (val id = tags["msg-id"].orEmpty()) {
+            // Shared Chat wraps another room's event; the real kind is in `source-msg-id`.
+            val kind = tags["msg-id"].takeUnless { it == "sharedchatnotice" } ?: tags["source-msg-id"]
+            return when (val id = kind.orEmpty()) {
                 "sub", "resub" -> Sub(p("sub-plan"), int("cumulative-months").coerceAtLeast(1), resub = id == "resub")
                 "subgift", "anonsubgift" -> Gift(
                     recipient = p("recipient-display-name").ifEmpty { p("recipient-user-name") },
@@ -63,6 +71,9 @@ sealed interface ChatHighlight {
                 "primepaidupgrade" -> Upgrade(null, fromPrime = true)
                 "raid" -> Raid(int("viewerCount"))
                 "announcement" -> Announcement(p("color").ifEmpty { "PRIMARY" })
+                "viewermilestone" ->
+                    if (p("category") == "watch-streak" && int("value") > 0) WatchStreak(int("value")) else Other(id)
+                "bitsbadgetier" -> if (int("threshold") > 0) BitsBadge(int("threshold")) else Other(id)
                 else -> Other(id)
             }
         }

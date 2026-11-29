@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Performance helpers for a real Android TV over adb.
 #
-#   scripts/perf.sh install            # build + install the release APK (profileable)
+#   scripts/perf.sh install            # build, install and precompile the release APK (profileable)
 #   scripts/perf.sh run [channel]      # launch the chat test screen on a channel
 #   scripts/perf.sh hud [seconds]      # capture the PerfHud CSV from logcat (default 120 s)
 #   scripts/perf.sh trace [seconds]    # record a Perfetto trace (default 20 s) into ./traces
@@ -19,6 +19,11 @@ case "${1:-}" in
   install)
     ./gradlew :app:assembleRelease
     adb install -r app/build/outputs/apk/release/app-release.apk
+    # adb installs leave the app interpreted until the TV idles, which inflates CPU measurements.
+    # Write the baseline profile now and compile with it.
+    adb shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE \
+      -n $PKG/androidx.profileinstaller.ProfileInstallReceiver
+    adb shell cmd package compile -m speed-profile -f $PKG
     ;;
   run)
     adb shell am force-stop $PKG

@@ -16,7 +16,7 @@ En el reproductor, video a la izquierda y chat a la derecha. OK/centro muestra u
 
 Extras de lanzamiento: `--es channel <login>`, `--es screen chat` (pantalla de prueba del paso 1), `--ei maxHeight 720` (limita la resolución en TVs débiles), `--ei chatAnim <n>` y `--ei gridAnim <n>` (máximo de emotes animados simultáneos; 0 = todos estáticos). Compara el CSV con `chatAnim 0` contra el valor por defecto (12) para ver cuánto cuestan las animaciones.
 
-Mide siempre el build **release**: el debug de Compose es varias veces más lento. El manifiesto declara `<profileable android:shell="true"/>` para que Perfetto y Android Studio puedan perfilarlo.
+Mide siempre el build **release**: el debug de Compose es varias veces más lento. Instala con `scripts/perf.sh install`, que además precompila la app: un `adb install` a secas la deja interpretada hasta que el TV está inactivo y la CPU de arranque sale inflada. El manifiesto declara `<profileable android:shell="true"/>` para que Perfetto y Android Studio puedan perfilarlo.
 
 ## Reglas de rendimiento aplicadas
 

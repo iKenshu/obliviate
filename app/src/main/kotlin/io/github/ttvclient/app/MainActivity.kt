@@ -270,6 +270,9 @@ class MainActivity : ComponentActivity() {
             pins = { roomId -> app.pinnedMessages.watch(d.channel, roomId) },
             sourceChannel = { roomId -> app.helix.profile(roomId)?.let { SourceChannel(it.displayName, it.avatar) } },
             sender = if (app.session.account.value?.canSendChat == true) { roomId, text -> app.helix.sendChatMessage(roomId, text) } else null,
+            youTubeFeed = { app.youTubeChat.watch(it) },
+            linkedYouTube = AppSettings(app).youTube(d.channel),
+            saveYouTube = { AppSettings(app).setYouTube(d.channel, it) },
         ) }
         val player = if (d.chatOnly) null else viewModel { PlayerViewModel(app, app.http, d.channel, maxHeight) }
         val monitor = remember {

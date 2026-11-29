@@ -119,7 +119,10 @@ fun SearchScreen(
 }
 
 @Composable
-internal fun SearchField(value: String, onValue: (String) -> Unit, modifier: Modifier, placeholder: String = "Nombre del canal") {
+internal fun SearchField(
+    value: String, onValue: (String) -> Unit, modifier: Modifier, placeholder: String = "Nombre del canal",
+    imeAction: ImeAction = ImeAction.Search, onSubmit: () -> Unit = { onValue(value) },
+) {
     var focused by remember { mutableStateOf(false) }
     BasicTextField(
         value = value,
@@ -128,8 +131,8 @@ internal fun SearchField(value: String, onValue: (String) -> Unit, modifier: Mod
         singleLine = true,
         textStyle = TextStyle(color = Ink, fontSize = 22.sp),
         cursorBrush = SolidColor(Ink),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { onValue(value) }),
+        keyboardOptions = KeyboardOptions(imeAction = imeAction),
+        keyboardActions = KeyboardActions(onSearch = { onSubmit() }, onDone = { onSubmit() }),
         decorationBox = { inner ->
             Box(
                 Modifier.fillMaxWidth()

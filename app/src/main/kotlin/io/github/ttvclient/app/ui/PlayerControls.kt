@@ -43,7 +43,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 
-internal enum class ControlKind { SeekBack, PlayPause, SeekForward, GoLive, Quality, ChatSize, ChatText, Stats, SecondChannel, Videos, Pin, Emotes, Voice, Chapters }
+internal enum class ControlKind { SeekBack, PlayPause, SeekForward, GoLive, Quality, ChatSize, ChatText, Stats, SecondChannel, Videos, Pin, Emotes, Voice, Chapters, YouTube }
 
 internal class Control(
     val kind: ControlKind,
@@ -234,6 +234,7 @@ internal object Icons {
     val Videos = icon("videos", "M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8 12.5v-9l6 4.5-6 4.5z")
     val Pin = icon("pin", "M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z")
     val Pip = icon("pip", "M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z")
+    val YouTube = icon("youtube", "M21.58 7.19c-.23-.86-.91-1.54-1.77-1.77C18.25 5 12 5 12 5s-6.25 0-7.81.42c-.86.23-1.54.91-1.77 1.77C2 8.75 2 12 2 12s0 3.25.42 4.81c.23.86.91 1.54 1.77 1.77C5.75 19 12 19 12 19s6.25 0 7.81-.42c.86-.23 1.54-.91 1.77-1.77C22 15.25 22 12 22 12s0-3.25-.42-4.81zM10 15V9l5.2 3-5.2 3z")
     val Check = icon("check", "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z")
 }
 

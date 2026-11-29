@@ -5,6 +5,7 @@ import android.os.Build
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.svg.SvgDecoder
 import coil3.disk.DiskCache
 import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
@@ -66,6 +67,7 @@ class TtvApp : Application(), SingletonImageLoader.Factory {
                 // Animated WebP/GIF via ImageDecoder on API 28+; older TVs get GIF only
                 // (animated WebP falls back to its first frame there).
                 if (Build.VERSION.SDK_INT >= 28) add(AnimatedImageDecoder.Factory()) else add(GifDecoder.Factory())
+                add(SvgDecoder.Factory()) // BTTV badges are SVG only.
             }
             .memoryCache {
                 MemoryCache.Builder().maxSizePercent(context, 0.15).build()

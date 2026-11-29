@@ -38,6 +38,8 @@ data class ChatMessage(
     val sourceRoomId: String? = null,
     /** Shared Chat: the sender's badges in [sourceRoomId]; [badges] are those of the receiving room. */
     val sourceBadges: List<Badge> = emptyList(),
+    /** True while the room is in a Shared Chat session, for its own messages too. */
+    val inSharedChat: Boolean = false,
 ) {
     companion object {
         private const val ACTION_PREFIX = "\u0001ACTION "
@@ -83,6 +85,7 @@ data class ChatMessage(
                 systemText = if (notice) tags["system-msg"]?.takeIf { it.isNotBlank() } else null,
                 sourceRoomId = sourceRoom,
                 sourceBadges = if (sourceRoom != null) parseBadges(tags["source-badges"]) else emptyList(),
+                inSharedChat = !tags["source-room-id"].isNullOrEmpty(),
             )
         }
 

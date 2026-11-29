@@ -41,6 +41,7 @@ class IrcParserTest {
         val msg = ChatMessage.fromIrc(IrcMessage.parse(line)!!)!!
         assertNull(msg.sourceRoomId)
         assertTrue(msg.sourceBadges.isEmpty())
+        assertTrue(msg.inSharedChat)
     }
 
     @Test fun parsesPingAndRoomstate() {

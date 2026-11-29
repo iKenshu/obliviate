@@ -75,6 +75,7 @@ fun PlayerScreen(
     val messages by chat.messages.collectAsStateWithLifecycle()
     val pin by chat.pin.collectAsStateWithLifecycle()
     val activity by chat.activity.collectAsStateWithLifecycle()
+    val sharedChat by chat.sharedChat.collectAsStateWithLifecycle()
     val qualities by player.qualities.collectAsStateWithLifecycle()
     val quality by player.quality.collectAsStateWithLifecycle()
     val chatSize by player.chatSize.collectAsStateWithLifecycle()
@@ -318,6 +319,7 @@ fun PlayerScreen(
                     pinExpanded = pinOpen,
                     pinFocused = pinFocused,
                     activity = activity,
+                    sharedChat = sharedChat,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 32.dp, bottom = 96.dp)
@@ -370,6 +372,7 @@ fun PlayerScreen(
                     pinExpanded = pinOpen,
                     pinFocused = pinFocused,
                     activity = activity,
+                    sharedChat = sharedChat,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
                 if (voice.state != VoiceState.Idle) {

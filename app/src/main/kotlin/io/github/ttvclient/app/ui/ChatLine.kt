@@ -1,6 +1,7 @@
 package io.github.ttvclient.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -70,7 +71,11 @@ fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = M
                 append(' ')
                 inline[id] = InlineTextContent(
                     Placeholder(badgeHeight, badgeHeight, PlaceholderVerticalAlign.TextCenter),
-                ) { EmoteImage(emote = badge, height = badgeHeightDp, budget = null, modifier = Modifier.fillMaxSize().wrapContentSize()) }
+                ) {
+                    val box = Modifier.fillMaxSize().wrapContentSize()
+                    // Round, so a Shared Chat source avatar doesn't read as one more badge.
+                    EmoteImage(emote = badge, height = badgeHeightDp, budget = null, modifier = if (badge.id.startsWith("badge:source:")) box.clip(CircleShape) else box)
+                }
             }
             if (showName) {
                 withStyle(SpanStyle(color = nameColor, fontWeight = FontWeight.Bold)) { append(message.name) }

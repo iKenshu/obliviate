@@ -1,5 +1,9 @@
 package io.github.ttvclient.app.ui
 
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -130,6 +134,7 @@ internal fun ChatPanel(
     pinExpanded: Boolean = false,
     pinFocused: Boolean = false,
     activity: io.github.ttvclient.chat.ChannelActivity? = null,
+    sharedChat: List<io.github.ttvclient.app.SourceChannel>? = null,
 ) {
     val listState = rememberLazyListState()
     // Keyed lazy lists keep the previous first item in place when items are inserted before it,
@@ -137,6 +142,7 @@ internal fun ChatPanel(
     // on TV, so pin it to the newest message on every batch; this is applied in the next measure.
     SideEffect { listState.requestScrollToItem(0) }
     Column(modifier.background(ChatBg)) {
+        if (sharedChat != null) SharedChatHeader(sharedChat, textScale)
         if (pin != null) PinnedCard(pin, pinExpanded, pinFocused, budget, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
         activity?.train?.let { TrainCard(it, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
         activity?.prediction?.let { PredictionCard(it, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
@@ -156,6 +162,25 @@ internal fun ChatPanel(
                 Text("Esperando mensajes…", color = Muted, modifier = Modifier.align(Alignment.Center))
             }
         }
+    }
+}
+
+@Composable
+private fun SharedChatHeader(channels: List<io.github.ttvclient.app.SourceChannel>, textScale: Float) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)
+            .background(PanelRaised, RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        // Overlapped like Twitch's header; capped so a big session doesn't push the title out.
+        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+            channels.take(5).forEach {
+                AsyncImage(it.avatarUrl, it.name, Modifier.size((20 * textScale).dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text("Chat compartido", color = Ink, fontWeight = FontWeight.Bold, fontSize = (14 * textScale).sp, maxLines = 1)
     }
 }
 

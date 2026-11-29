@@ -95,6 +95,10 @@ class ChatViewModel(
         }
     }
 
+    private val _sharedChat = MutableStateFlow<List<SourceChannel>?>(null)
+    /** Shared Chat participants seen so far, this room first; null when the chat isn't shared. */
+    val sharedChat: StateFlow<List<SourceChannel>?> = _sharedChat.asStateFlow()
+
     private val _messages = MutableStateFlow<List<UiMessage>>(emptyList())
     val messages: StateFlow<List<UiMessage>> = _messages.asStateFlow()
 
@@ -189,9 +193,16 @@ class ChatViewModel(
                 is ChatEvent.Message -> {
                     counter.incrementAndGet()
                     viewModelScope.launch(Dispatchers.IO) { badges.lookupSevenTv(ev.message.userId) }
-                    val sourceId = ev.message.sourceRoomId.takeIf { sourceChannel != null }
-                    val source = sourceId?.let { sourceOf(it) }
-                    val ui = ev.message.toUi(emotes.map.value, sourceId?.let { badges.sourceMap(it) } ?: badges.map.value, source)
+                    val foreignId = ev.message.sourceRoomId.takeIf { sourceChannel != null }
+                    // In a shared session this room's own messages are marked too, as Twitch does.
+                    val originId = if (ev.message.inSharedChat && sourceChannel != null) foreignId ?: ev.message.roomId else null
+                    val source = originId?.let { sourceOf(it) }
+                    if (originId == null) _sharedChat.value = null else _sharedChat.update { seen ->
+                        val list = seen.orEmpty()
+                        if (source == null || source in list) list
+                        else if (foreignId == null) listOf(source) + list else list + source
+                    }
+                    val ui = ev.message.toUi(emotes.map.value, foreignId?.let { badges.sourceMap(it) } ?: badges.map.value, source, originId)
                     if (ui.segments.isNotEmpty() || ui.gifUrls.isNotEmpty() || ui.highlight != null) incoming += ui
                 }
                 is ChatEvent.ClearChat -> {
@@ -239,7 +250,7 @@ class ChatViewModel(
         return if (d.isCompleted) d.getCompleted() else withTimeoutOrNull(SOURCE_WAIT_MS) { d.await() }
     }
 
-    private fun ChatMessage.toUi(map: EmoteMap, badgeMap: BadgeMap, source: SourceChannel? = null): UiMessage {
+    private fun ChatMessage.toUi(map: EmoteMap, badgeMap: BadgeMap, source: SourceChannel? = null, originId: String? = null): UiMessage {
         // Hide the "[Foo GIF by Bar]" placeholder. Blanking with spaces keeps emote indices valid.
         val shown = if (gifs.isEmpty()) text else {
             val chars = text.toCharArray()
@@ -250,9 +261,11 @@ class ChatViewModel(
             id = id,
             userId = userId,
             name = displayName,
-            badges = (listOfNotNull(source?.avatarUrl?.let { BadgeImage("source:$sourceRoomId", source.name, listOf(it)) }) +
-                badgeMap.resolve((if (sourceRoomId != null) sourceBadges.ifEmpty { this.badges } else this.badges).map { "${it.setId}/${it.version}" }) +
-                this@ChatViewModel.badges.extraFor(userId)).map { it.asEmote },
+            badges = (listOfNotNull(source?.avatarUrl?.let { BadgeImage("source:$originId", source.name, listOf(it)) }) +
+                (badgeMap.resolve((if (sourceRoomId != null) sourceBadges.ifEmpty { this.badges } else this.badges).map { "${it.setId}/${it.version}" }) +
+                    this@ChatViewModel.badges.extraFor(userId))
+                    // The source avatar already takes a slot, so shared chat keeps fewer badges.
+                    .take(if (originId != null) SHARED_CHAT_BADGES else Int.MAX_VALUE)).map { it.asEmote },
             nameColor = NameColors.readable(color, login),
             isAction = isAction,
             segments = MessageTokenizer.tokenize(shown, twitchEmotes, map).trimBlankText(),
@@ -282,6 +295,7 @@ class ChatViewModel(
         const val MAX_MESSAGES = 150
         private const val MAX_RECENT = 5
         private const val SOURCE_WAIT_MS = 1_500L
+        private const val SHARED_CHAT_BADGES = 2
         private const val RESULT_MS = 20_000L
         private const val OVERDUE_MS = 30_000L
         const val FLUSH_INTERVAL_MS = 120L

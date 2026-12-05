@@ -3,7 +3,10 @@ package io.github.ttvclient.app
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.ttvclient.chat.YouTubeChat
+import io.github.ttvclient.chat.YouTubeEvent
 import io.github.ttvclient.chat.ActivityUpdate
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.update
 import io.github.ttvclient.chat.ChannelActivity
 import io.github.ttvclient.chat.PredictionStatus
@@ -68,7 +71,62 @@ class ChatViewModel(
     private val sourceChannel: (suspend (roomId: String) -> SourceChannel?)? = null,
     /** Sends [text] to the room as the signed-in user; null when this chat can't send (VOD, signed out, no scope). */
     private val sender: (suspend (roomId: String, text: String) -> io.github.ttvclient.api.ChatSendResult)? = null,
+    /** Mixes a YouTube channel's live chat into this one; null where that isn't offered (VOD). */
+    private val youTubeFeed: ((handle: String) -> Flow<YouTubeEvent>)? = null,
+    linkedYouTube: String? = null,
+    private val saveYouTube: (handle: String?) -> Unit = {},
 ) : ViewModel() {
+
+    val canLinkYouTube: Boolean get() = youTubeFeed != null
+
+    private val _youTube = MutableStateFlow(linkedYouTube)
+    /** The linked YouTube `@handle`, or null. */
+    val youTube: StateFlow<String?> = _youTube.asStateFlow()
+    private var youTubeJob: Job? = null
+
+    /** Links what the viewer typed, or unlinks with null. */
+    fun linkYouTube(input: String?) {
+        val handle = input?.let { YouTubeChat.handle(it) ?: run { _sendStatus.value = "Ese canal de YouTube no es válido"; return } }
+        saveYouTube(handle)
+        _youTube.value = handle
+        followYouTube(handle)
+    }
+
+    private fun followYouTube(handle: String?) {
+        val previous = youTubeJob
+        val feed = youTubeFeed ?: return
+        youTubeJob = viewModelScope.launch(Dispatchers.Default) {
+            previous?.cancelAndJoin()
+            if (previous != null) removals.add { m: UiMessage -> m.fromYouTube }
+            if (handle == null) return@launch
+            feed(handle).collect { ev ->
+                when (ev) {
+                    YouTubeEvent.Live -> _sendStatus.value = "Chat de YouTube conectado"
+                    YouTubeEvent.Offline -> _sendStatus.value = "$handle no está en vivo en YouTube"
+                    YouTubeEvent.Failed -> _sendStatus.value = "No se pudo leer el chat de YouTube"
+                    is YouTubeEvent.Message -> {
+                        counter.incrementAndGet()
+                        incoming += ev.toUi(emotes.map.value)
+                    }
+                    is YouTubeEvent.Deleted -> removals.add { m: UiMessage -> m.id == YOUTUBE + ev.id }
+                    is YouTubeEvent.AuthorRemoved -> removals.add { m: UiMessage -> m.userId == YOUTUBE + ev.authorId }
+                }
+            }
+        }
+    }
+
+    private fun YouTubeEvent.Message.toUi(map: EmoteMap) = UiMessage(
+        id = YOUTUBE + id,
+        userId = YOUTUBE + authorId,
+        name = author,
+        // Same slot and shape as a Shared Chat source avatar.
+        badges = listOf(BadgeImage("source:youtube", "YouTube", listOf("file:///android_asset/youtube.svg")).asEmote),
+        nameColor = NameColors.readable(null, authorId),
+        isAction = false,
+        segments = MessageTokenizer.tokenize(text, emptyList(), map),
+    )
+
+    private val UiMessage.fromYouTube: Boolean get() = userId?.startsWith(YOUTUBE) == true
 
     val canSend: Boolean get() = sender != null
 
@@ -130,6 +188,7 @@ class ChatViewModel(
         viewModelScope.launch(Dispatchers.IO) { badges.loadGlobal() }
         viewModelScope.launch(Dispatchers.Default) { collectChat() }
         viewModelScope.launch(Dispatchers.Default) { flushLoop() }
+        followYouTube(_youTube.value)
         viewModelScope.launch {
             while (true) {
                 delay(1_000)
@@ -207,7 +266,7 @@ class ChatViewModel(
                 }
                 is ChatEvent.ClearChat -> {
                     val target = ev.userId
-                    removals.add { m: UiMessage -> target == null || m.userId == target }
+                    removals.add { m: UiMessage -> if (target == null) !m.fromYouTube else m.userId == target }
                 }
                 is ChatEvent.ClearMessage -> removals.add { m: UiMessage -> m.id == ev.messageId }
                 is ChatEvent.Notice -> Unit
@@ -292,6 +351,7 @@ class ChatViewModel(
     companion object {
         const val MAX_MESSAGES = 150
         private const val MAX_RECENT = 5
+        private const val YOUTUBE = "yt:"
         private const val SOURCE_WAIT_MS = 1_500L
         private const val RESULT_MS = 20_000L
         private const val OVERDUE_MS = 30_000L

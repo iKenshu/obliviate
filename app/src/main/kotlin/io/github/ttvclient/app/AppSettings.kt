@@ -9,6 +9,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(SHOW_RESUME, true)
         set(v) = prefs.edit().putBoolean(SHOW_RESUME, v).apply()
 
+    /** The YouTube `@handle` whose chat is mixed into Twitch channel [login], or null. */
+    fun youTube(login: String): String? = prefs.getString("youtube_${login.lowercase()}", null)
+
+    fun setYouTube(login: String, handle: String?) = prefs.edit().putString("youtube_${login.lowercase()}", handle).apply()
+
     private companion object {
         const val SHOW_RESUME = "show_resume"
     }

@@ -21,8 +21,10 @@
 - Un VOD que llega al final se quita del historial.
 
 ## Banner de canal en vivo
-- En pantallas de lista es solo informativo.
-- En el reproductor muestra el botón "OK Ver ahora" y desaparece a los 7 s.
+- Solo avisa de canales que empiezan a transmitir con la app a la vista; al abrirla o volver a ella, lo que ya estaba en vivo no avisa.
+- Tarjeta pequeña arriba a la izquierda (no tapa el chat): miniatura, nombre, punto magenta (en vivo) con el título del stream recortado a una línea (sin título: categoría). Desaparece a los 7 s.
+- En pantallas de lista es solo informativo. En el reproductor añade "OK para ver" y una línea fina con el tiempo que queda.
+- Se rechazó la versión anterior (franja de lado a lado con etiqueta y botón relleno): se veía enorme y alarmista.
 
 ## Ajustes
 - Se abre con el botón "Ajustes" del encabezado de Inicio, junto a Buscar.

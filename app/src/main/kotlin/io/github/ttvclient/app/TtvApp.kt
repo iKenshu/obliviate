@@ -43,6 +43,7 @@ class TtvApp : Application(), SingletonImageLoader.Factory {
 
     val chatClient: TwitchChatClient by lazy { TwitchChatClient(http, history = RecentMessages(http)::fetch) }
     val pinnedMessages: PinnedMessages by lazy { PinnedMessages(http) }
+    val youTubeChat: io.github.ttvclient.chat.YouTubeChat by lazy { io.github.ttvclient.chat.YouTubeChat(http) }
     val liveEvents: LiveEvents by lazy { LiveEvents(http) }
     val channelActivity: ChannelActivityFeed by lazy { ChannelActivityFeed(http) }
     val vodChat: VodChatClient by lazy { VodChatClient(http) }

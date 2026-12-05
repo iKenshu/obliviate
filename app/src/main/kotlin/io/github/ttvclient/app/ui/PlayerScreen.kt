@@ -99,6 +99,13 @@ fun PlayerScreen(
     val suggestions = remember(voice.state, channelEmotes) {
         (voice.state as? VoiceState.Confirm)?.let { suggest(it.text, channelEmotes.all.filter { e -> !e.zeroWidth }) }.orEmpty()
     }
+    val youTube by chat.youTube.collectAsStateWithLifecycle()
+    var linkingYouTube by remember { mutableStateOf(false) }
+    if (linkingYouTube) YouTubeLinkDialog(
+        initial = youTube ?: "@${player.channel}",
+        onDismiss = { linkingYouTube = false },
+        onLink = { linkingYouTube = false; chat.linkYouTube(it) },
+    )
     var showHud by rememberSaveable { mutableStateOf(false) }
 
     var showControls by remember { mutableStateOf(true) }
@@ -149,6 +156,11 @@ fun PlayerScreen(
         Control(ControlKind.ChatText, Icons.TextSize, "Texto del chat", chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
         Control(ControlKind.Stats, Icons.Stats, "Estadísticas", on = showHud),
     ) + listOfNotNull(
+        if (chat.canLinkYouTube) Control(
+            ControlKind.YouTube, Icons.YouTube, "Chat de YouTube", youTube,
+            if (youTube != null) listOf("Cambiar canal", "Quitar") else emptyList(), selected = -1, on = youTube != null,
+        ) else null,
+    ) + listOfNotNull(
         if (pip != null) Control(
             ControlKind.SecondChannel, Icons.Pip, "Segundo canal", pip.channel,
             if (pip.channel != null) listOf("Intercambiar", "Cerrar") else emptyList(), selected = -1, on = pip.channel != null,
@@ -164,6 +176,7 @@ fun PlayerScreen(
         ControlKind.Quality -> player.setQuality(if (choice == 0) null else qualities[choice - 1])
         ControlKind.ChatSize -> player.setChatSize(ChatSize.entries[choice])
         ControlKind.ChatText -> player.setChatText(ChatText.entries[choice])
+        ControlKind.YouTube -> if (choice == 0) linkingYouTube = true else chat.linkYouTube(null)
         ControlKind.SecondChannel -> if (choice == 0) pip?.onSwap() else pip?.onClose()
         else -> Unit
     }
@@ -175,6 +188,7 @@ fun PlayerScreen(
             c.kind == ControlKind.GoLive -> player.goLive()
             c.kind == ControlKind.Stats -> showHud = !showHud
             c.kind == ControlKind.Videos -> onVideos?.invoke()
+            c.kind == ControlKind.YouTube -> linkingYouTube = true
             c.kind == ControlKind.SecondChannel -> pickerOpen = true
             c.kind == ControlKind.Voice -> { showControls = false; voice.start() }
             c.kind == ControlKind.Emotes -> { emoteIndex = 0; emotesOpen = true }

@@ -19,6 +19,8 @@ Cliente de Twitch de terceros para Android TV. Ver [README.md](README.md) (estad
 scripts/perf.sh install | run <canal> | hud 300 | trace 20
 ```
 
+Si Gradle no encuentra Java: `export JAVA_HOME=/opt/homebrew/opt/openjdk@17`.
+
 ## Probar en el TV por adb
 
 - Ruta de adb: `/opt/homebrew/share/android-commandlinetools/platform-tools/adb`. El TV estaba en `192.168.1.8:5555` (la IP cambia; confírmala con `adb devices`) (`adb connect` si no aparece en `adb devices`).
@@ -26,6 +28,7 @@ scripts/perf.sh install | run <canal> | hud 300 | trace 20
 - Espera a que el inicio termine de cargar antes de mandar teclas (`input keyevent`), o van a la barra lateral.
 - Capturas: `adb exec-out screencap -p > archivo.png`. El video (`SurfaceView`) sale negro en la captura aunque se reproduzca.
 - **No cambies ajustes del sistema del TV por adb** al probar; la reproducción ya mantiene la pantalla encendida. Cuidado con teclas sueltas: han abierto Disney+ u otras apps.
+- El reloj del TV puede ir adelantado (se midió +1,5 s con hora automática activada). La app lo compensa con el `SERVER-TIME` de la lista maestra (`stream/ClockSkew`; el valor sale en logcat como `PerfHud: clock_skew_ms`). No compares tiempos del TV con los de Twitch sin restarlo.
 - Al abrir la app la primera vez, el input de TV (`com.realtek.tv`) puede quedarse con el foco; reabrir lo arregla.
 
 ## Dónde está cada cosa
@@ -33,12 +36,12 @@ scripts/perf.sh install | run <canal> | hud 300 | trace 20
 - Inicio: `app/.../ui/FollowingScreen.kt` (`LiveCard`, `OfflineRail`, cabecera) + `following/FollowingViewModel.kt`.
 - Búsqueda: `ui/SearchScreen.kt` + `search/SearchViewModel.kt`. Al pulsar Abajo en el campo, el foco pasa a la primera fila de resultados.
 - Reproductor: `ui/PlayerScreen.kt`, `ui/PlayerControls.kt`, `player/`. VODs: `ui/VodPlayerScreen.kt`.
-- Anuncios y latencia: `stream/` (`AdPlaylistFilter`, `BackupPlaylist`, `LowLatencyPlaylist`).
+- Anuncios y latencia: `stream/` (`AdPlaylistFilter`, `BackupPlaylist`, `LowLatencyPlaylist`, `ClockSkew`, `CatchUpSpeed`).
 - API de Twitch: `api/HelixClient.kt` (Helix), `TwitchIdClient.kt` (device-code).
 
 ## Convenciones de git
 
-Rama de trabajo actual: `redesign-transmision`. Commits cortos con prefijo de área (`Chat:`, `Player:`, `Home:`…). No hacer push ni commit sin que se pida.
+Rama principal: `main`; el trabajo va en ramas y entra por PR. Commits cortos con prefijo de área (`Chat:`, `Player:`, `Home:`…). No hacer push ni commit sin que se pida.
 
 ## Notas de diseño
 

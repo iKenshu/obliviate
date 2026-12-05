@@ -26,4 +26,10 @@ class LiveAlertsTest {
         alerts.update(emptyList(), 240_000)
         assertEquals(1, alerts.update(listOf(ch("a")), 11 * 60_000L + 60_000).size)
     }
+
+    @Test fun `a push before the first poll does not make already live channels alert`() {
+        val alerts = LiveAlerts()
+        assertEquals(true, alerts.offer(ch("a"), 0))
+        assertEquals(emptyList<LiveChannel>(), alerts.update(listOf(ch("a"), ch("b"), ch("c")), 1_000))
+    }
 }

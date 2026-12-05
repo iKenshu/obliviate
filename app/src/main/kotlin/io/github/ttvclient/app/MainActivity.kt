@@ -26,6 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -125,40 +127,44 @@ class MainActivity : ComponentActivity() {
             val watching by rememberUpdatedState((dest as? Dest.Player)?.channel)
             LaunchedEffect(account != null) {
                 if (account == null) return@LaunchedEffect
-                val alerts = io.github.ttvclient.api.LiveAlerts()
-                val queue = kotlinx.coroutines.channels.Channel<io.github.ttvclient.api.LiveChannel>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-                launch {
-                    for (c in queue) {
-                        if (c.login.equals(watching, ignoreCase = true)) continue
-                        banner = c
-                        delay(BANNER_MS)
-                        banner = null
-                    }
-                }
-                launch {
-                    while (true) {
-                        runCatching { app.helix.followedLive() }.getOrNull()?.let { live ->
-                            alerts.update(live).forEach { queue.trySend(it) }
+                // Each visit starts from a fresh baseline: whatever went live while the app was away is not news.
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    banner = null
+                    val alerts = io.github.ttvclient.api.LiveAlerts()
+                    val queue = kotlinx.coroutines.channels.Channel<io.github.ttvclient.api.LiveChannel>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+                    launch {
+                        for (c in queue) {
+                            if (c.login.equals(watching, ignoreCase = true)) continue
+                            banner = c
+                            delay(BANNER_MS)
+                            banner = null
                         }
-                        delay(POLL_MS)
                     }
-                }
-                launch {
-                    while (true) {
-                        val ids = runCatching { app.helix.followedIds() }.getOrNull()
-                        if (ids.isNullOrEmpty()) { delay(60_000); continue }
-                        kotlinx.coroutines.withTimeoutOrNull(REFRESH_IDS_MS) {
-                            app.liveEvents.watch(ids).collect { e ->
-                                if (!e.live) return@collect
-                                launch {
-                                    // The API can lag the event by a few seconds.
-                                    repeat(4) {
-                                        val c = runCatching { app.helix.liveStream(e.channelId) }.getOrNull()
-                                        if (c != null) {
-                                            if (alerts.offer(c)) queue.trySend(c)
-                                            return@launch
+                    launch {
+                        while (true) {
+                            runCatching { app.helix.followedLive() }.getOrNull()?.let { live ->
+                                alerts.update(live).forEach { queue.trySend(it) }
+                            }
+                            delay(POLL_MS)
+                        }
+                    }
+                    launch {
+                        while (true) {
+                            val ids = runCatching { app.helix.followedIds() }.getOrNull()
+                            if (ids.isNullOrEmpty()) { delay(60_000); continue }
+                            kotlinx.coroutines.withTimeoutOrNull(REFRESH_IDS_MS) {
+                                app.liveEvents.watch(ids).collect { e ->
+                                    if (!e.live) return@collect
+                                    launch {
+                                        // The API can lag the event by a few seconds.
+                                        repeat(4) {
+                                            val c = runCatching { app.helix.liveStream(e.channelId) }.getOrNull()
+                                            if (c != null) {
+                                                if (alerts.offer(c)) queue.trySend(c)
+                                                return@launch
+                                            }
+                                            delay(3_000)
                                         }
-                                        delay(3_000)
                                     }
                                 }
                             }
@@ -243,7 +249,11 @@ class MainActivity : ComponentActivity() {
                             onVideos = { ref -> dest = Dest.Channel(ref, back = d.back ?: Dest.Following) })
                     }
                 }
-                banner?.let { LiveBanner(it, dest is Dest.Player || dest is Dest.Vod, BANNER_MS, Modifier.align(Alignment.TopCenter).padding(top = 32.dp)) }
+                banner?.let {
+                    val playing = dest is Dest.Player || dest is Dest.Vod
+                    // Over video it sits one row down, clear of the "Anuncio omitido" pill.
+                    LiveBanner(it, playing, BANNER_MS, Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = if (playing) 72.dp else 27.dp))
+                }
               }
             }
         }
@@ -270,6 +280,9 @@ class MainActivity : ComponentActivity() {
             pins = { roomId -> app.pinnedMessages.watch(d.channel, roomId) },
             sourceChannel = { roomId -> app.helix.profile(roomId)?.let { SourceChannel(it.displayName, it.avatar) } },
             sender = if (app.session.account.value?.canSendChat == true) { roomId, text -> app.helix.sendChatMessage(roomId, text) } else null,
+            youTubeFeed = { app.youTubeChat.watch(it) },
+            linkedYouTube = AppSettings(app).youTube(d.channel),
+            saveYouTube = { AppSettings(app).setYouTube(d.channel, it) },
         ) }
         val player = if (d.chatOnly) null else viewModel { PlayerViewModel(app, app.http, d.channel, maxHeight) }
         val monitor = remember {

@@ -42,8 +42,14 @@ class LowLatencyPlaylistTest {
         assertEquals("#EXT-X-TARGETDURATION:3", LowLatencyPlaylist.rewrite(withAd).lines()[2])
     }
 
-    @Test fun playlistsWithoutPrefetchAreUntouched() {
+    @Test fun targetDurationIsLoweredWithoutPrefetchToo() {
+        // Ad breaks strip the hints; reloading every 6 s then drains the ~1.5 s buffer.
         val plain = media.lines().filterNot { it.startsWith("#EXT-X-TWITCH-PREFETCH") }.joinToString("\n")
-        assertEquals(plain, LowLatencyPlaylist.rewrite(plain))
+        assertEquals(plain.replace("TARGETDURATION:6", "TARGETDURATION:1"), LowLatencyPlaylist.rewrite(plain))
+    }
+
+    @Test fun masterPlaylistsAreUntouched() {
+        val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhttps://edge.example/v1/playlist/a.m3u8\n"
+        assertEquals(master, LowLatencyPlaylist.rewrite(master))
     }
 }

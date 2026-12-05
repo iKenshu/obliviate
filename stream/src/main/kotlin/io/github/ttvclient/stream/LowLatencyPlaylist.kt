@@ -13,8 +13,8 @@ import kotlin.math.ceil
  *   once per target duration, so they would see new segments only every 6 s.
  *
  * [rewrite] turns each prefetch tag into a normal segment (using the last segment duration) and
- * lowers the target duration to the longest segment actually in the playlist.
- * Master playlists and anything without prefetch tags come back unchanged.
+ * lowers the target duration to the longest segment actually in the playlist, also when there are
+ * no tags (ad breaks). Master playlists come back unchanged.
  */
 object LowLatencyPlaylist {
     private const val PREFETCH = "#EXT-X-TWITCH-PREFETCH:"
@@ -22,7 +22,7 @@ object LowLatencyPlaylist {
     private const val TARGET = "#EXT-X-TARGETDURATION:"
 
     fun rewrite(text: String): String {
-        if (PREFETCH !in text) return text
+        if (EXTINF !in text) return text
         val lines = text.lines()
         var lastDuration = 1.0
         var maxDuration = 0.0

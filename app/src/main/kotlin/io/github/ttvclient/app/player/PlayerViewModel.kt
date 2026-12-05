@@ -17,6 +17,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.LivePlaybackSpeedControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -33,6 +34,8 @@ import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import io.github.ttvclient.app.BuildConfig
 import io.github.ttvclient.stream.AdPlaylistFilter
+import io.github.ttvclient.stream.CatchUpSpeed
+import io.github.ttvclient.stream.ClockSkew
 import io.github.ttvclient.stream.BackgroundBackupPlaylist
 import io.github.ttvclient.stream.LowLatencyPlaylist
 import io.github.ttvclient.stream.StreamOfflineException
@@ -63,6 +66,12 @@ data class PlayerStats(
 )
 
 @OptIn(UnstableApi::class)
+private class CatchUpSpeedControl(private val base: LivePlaybackSpeedControl) : LivePlaybackSpeedControl by base {
+    override fun getAdjustedPlaybackSpeed(liveOffsetUs: Long, bufferedDurationUs: Long) =
+        CatchUpSpeed.adjust(base.getAdjustedPlaybackSpeed(liveOffsetUs, bufferedDurationUs), liveOffsetUs, bufferedDurationUs)
+}
+
+@OptIn(UnstableApi::class)
 class PlayerViewModel(
     context: Context,
     http: OkHttpClient,
@@ -87,10 +96,12 @@ class PlayerViewModel(
         }
     })
 
+    private val playlists = TwitchLowLatencyParserFactory(ads)
+
     val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
         .setMediaSourceFactory(
             HlsMediaSource.Factory(OkHttpDataSource.Factory(videoHttp))
-                .setPlaylistParserFactory(TwitchLowLatencyParserFactory(ads))
+                .setPlaylistParserFactory(playlists)
                 // When an ad has no backup copy the filter drops it and the playlist stops growing
                 // for the length of the break. ExoPlayer's default gives up after 3.5 target
                 // durations (7 s here) with PlaylistStuckException, and the retry fetches a new
@@ -108,10 +119,12 @@ class PlayerViewModel(
         )
         // After a stall ExoPlayer raises the target offset; keep that step small so it settles near 2 s.
         .setLivePlaybackSpeedControl(
-            DefaultLivePlaybackSpeedControl.Builder()
-                .setFallbackMaxPlaybackSpeed(MAX_CATCH_UP_SPEED)
-                .setTargetLiveOffsetIncrementOnRebufferMs(250)
-                .build(),
+            CatchUpSpeedControl(
+                DefaultLivePlaybackSpeedControl.Builder()
+                    .setFallbackMaxPlaybackSpeed(MAX_CATCH_UP_SPEED)
+                    .setTargetLiveOffsetIncrementOnRebufferMs(250)
+                    .build(),
+            ),
         )
         .build()
         .apply {
@@ -369,7 +382,8 @@ class PlayerViewModel(
         val timeline = player.currentTimeline
         if (timeline.isEmpty) return null
         val start = timeline.getWindow(player.currentMediaItemIndex, Timeline.Window()).windowStartTimeMs
-        return if (start == C.TIME_UNSET) null else start + player.currentPosition
+        // Back to Twitch's clock, which ad times are in.
+        return if (start == C.TIME_UNSET) null else start + player.currentPosition - playlists.clockSkewMs
     }
 
     private inline fun update(f: (PlayerStats) -> PlayerStats) { _stats.value = f(_stats.value) }
@@ -402,7 +416,8 @@ class PlayerViewModel(
         private const val FROZEN_SEEK_MS = 5_000L
         private const val FROZEN_RELOAD_MS = 12_000L
 
-        const val PLAYLIST_STUCK_COEFFICIENT = 90.0
+        // Times the target duration (1-2 s): a dropped ad break can freeze the playlist for minutes.
+        const val PLAYLIST_STUCK_COEFFICIENT = 270.0
         /** Audio is time-stretched (pitch kept), so a few percent faster is barely noticeable. */
         const val MAX_CATCH_UP_SPEED = 1.08f
     }
@@ -439,9 +454,16 @@ private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) :
     private var dumpedAds = 0
     private var lastAdAt = 0L
 
+    @Volatile var clockSkewMs = 0L
+        private set
+
     private fun wrap(parser: ParsingLoadable.Parser<HlsPlaylist>) = ParsingLoadable.Parser { uri, input ->
         val raw = input.readBytes().decodeToString()
-        val text = LowLatencyPlaylist.rewrite(ads.filter(raw))
+        if ("#EXT-X-STREAM-INF" in raw) {
+            clockSkewMs = ClockSkew.fromMaster(raw, System.currentTimeMillis()) ?: 0
+            Log.i("PerfHud", "clock_skew_ms=$clockSkewMs")
+        }
+        val text = ClockSkew.shift(LowLatencyPlaylist.rewrite(ads.filter(raw)), clockSkewMs)
         if (BuildConfig.DEBUG) {
             dumpIfShrunk(raw, text)
             if (ads.inAdBreak && dumpedAds++ < 3) Log.w("PlaylistDump", "AD IN:\n${summary(raw)}\nAD OUT:\n${summary(text)}")

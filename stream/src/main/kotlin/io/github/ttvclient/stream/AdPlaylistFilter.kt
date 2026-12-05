@@ -116,7 +116,7 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
 
         val needBackup = backup != null && segments.any { it.isAd && it.seq !in seen }
         val backupSegments = if (needBackup) {
-            backup?.mediaPlaylist()?.let { b -> runCatching { parse(b).segments }.getOrNull() }
+            backup?.mediaPlaylist()?.let { b -> runCatching { parse(b).let { it.segments + hinted(it) } }.getOrNull() }
         } else null
         val backupLive = backupSegments.orEmpty().filterNot { it.isAd }
         val backupTimed = backupLive.filter { it.programDateMs != null }
@@ -131,7 +131,7 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
             if (kind == null) {
                 val swap = when {
                     !s.isAd -> null
-                    s.programDateMs != null -> nearestByTime(backupTimed, s.programDateMs)
+                    s.programDateMs != null -> nearestByTime(unplayed(backupTimed, s.seq), s.programDateMs)
                     else -> backupBySeq[s.seq]
                 }
                 // Seen live: the backup trails the main playlist by 3 to 6 segments, so more than the
@@ -152,7 +152,9 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
                     else -> Kind.AD.also { removedSegments++ }
                 }
                 seen[s.seq] = kind
-                if (s.isAd && s.programDateMs != null) {
+                // A seam segment dropped because its backup video already played isn't an uncovered ad.
+                val alreadyCovered = kind == Kind.AD && s.programDateMs != null && nearestByTime(backupTimed, s.programDateMs) != null
+                if (s.isAd && s.programDateMs != null && !alreadyCovered) {
                     adTimes[s.programDateMs] = kind == Kind.BACKUP
                     while (adTimes.firstKey() < s.programDateMs - AD_HISTORY_MS) adTimes.pollFirstEntry()
                 }
@@ -219,6 +221,32 @@ class AdPlaylistFilter(private val backup: BackupPlaylistSource? = null) {
      */
     private fun nearestByTime(candidates: List<Segment>, time: Long): Segment? =
         candidates.minByOrNull { abs(it.programDateMs!! - time) }?.takeIf { abs(it.programDateMs!! - time) <= TIME_TOLERANCE_MS }
+
+    /**
+     * [candidates] later than the backup video already used before [seq]. Ad stamps can sit under a
+     * segment apart (suspected at the seam between two ads), and playing one backup segment twice
+     * sends the audio back in time.
+     */
+    private fun unplayed(candidates: List<Segment>, seq: Long): List<Segment> {
+        val used = replacements.entries.filter { it.key < seq }.mapNotNull { it.value.programDateMs }.maxOrNull() ?: return candidates
+        return candidates.filter { it.programDateMs!! - used > TIME_TOLERANCE_MS }
+    }
+
+    /**
+     * The prefetch hints of a dated, live-ending [playlist] as dated segments. They are listed about
+     * 6 s before the finished segments, and without them the player runs dry during every break.
+     */
+    private fun hinted(playlist: Parsed): List<Segment> {
+        val last = playlist.segments.lastOrNull()?.takeUnless { it.isAd } ?: return emptyList()
+        var time = last.programDateMs ?: return emptyList()
+        val extinf = last.tags.lastOrNull { it.startsWith(EXTINF) } ?: return emptyList()
+        val duration = extinf.removePrefix(EXTINF).substringBefore(',').toDoubleOrNull() ?: return emptyList()
+        return playlist.prefetch.mapIndexed { i, hint ->
+            time += (duration * 1000).toLong()
+            val tags = listOf(PROGRAM_DATE_TIME + Instant.ofEpochMilli(time), extinf)
+            Segment(last.seq + 1 + i, tags, hint.removePrefix(PREFETCH).trim(), false, time, last.initMapTag)
+        }
+    }
 
     private fun prune(windowFirst: Long) {
         if (windowFirst <= windowStart) return

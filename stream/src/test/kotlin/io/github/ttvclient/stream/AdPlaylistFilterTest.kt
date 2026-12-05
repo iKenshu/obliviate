@@ -228,6 +228,40 @@ class AdPlaylistFilterTest {
         assertEquals(0, f.removedSegments)
     }
 
+    @Test fun adStampedLessThanASegmentAfterTheLastNeverRepeatsABackupSegment() {
+        // A backup segment played twice sends the audio 2 s back in time.
+        val backup = playlist(2091, datedLive(28, "backup"), datedLive(30, "backup"), datedLive(32, "backup"), datedLive(34, "backup"), prefetch = null)
+        val f = AdPlaylistFilter { backup }
+        val first = f.filter(playlist(0, datedAd(30), datedAd(31)))
+        assertEquals(listOf("https://backup.example/live-30.ts", "https://backup.example/live-32.ts"), first.uris())
+        val next = f.filter(playlist(0, datedAd(30), datedAd(31), datedAd(33)))
+        assertEquals("https://backup.example/live-34.ts", next.uris().last())
+        assertEquals(3, next.uris().distinct().size)
+    }
+
+    @Test fun shortSegmentAtTheSeamBetweenAdsDoesNotReportTheBreakAsUncovered() {
+        // Seen on the TV: one ad ends in a 0.235 s segment and the next one starts right after it.
+        fun ad(ms: String) = listOf(
+            "#EXT-X-DATERANGE:ID=\"stitched-ad-1\",CLASS=\"twitch-stitched-ad\",START-DATE=\"2026-11-15T17:49:28.406Z\"",
+            "#EXT-X-PROGRAM-DATE-TIME:2026-11-15T17:49:${ms}Z", "#EXTINF:2.000,Amazon|1", "https://edge.example/ad-$ms.ts",
+        )
+        val backup = playlist(2091, datedLive(30, "backup"), datedLive(32, "backup"), datedLive(34, "backup"), prefetch = null)
+        val f = AdPlaylistFilter { backup }
+        val out = f.filter(playlist(0, ad("30.406"), ad("30.641"), ad("32.641")))
+        assertEquals(listOf("https://backup.example/live-30.ts", "https://backup.example/live-32.ts"), out.uris())
+        assertEquals(true, f.adAt(java.time.Instant.parse("2026-11-15T17:49:31.500Z").toEpochMilli()))
+    }
+
+    @Test fun adsAreFilledFromTheBackupsPrefetchHintsWithoutWaitingForTheFinishedSegment() {
+        // Finished segments show up ~6 s later than their hints, which drains the buffer.
+        val backup = playlist(2091, datedLive(28, "backup"), datedLive(30, "backup"), prefetch = "hint-32")
+        val f = AdPlaylistFilter { backup }
+        val out = f.filter(playlist(0, datedAd(30), datedAd(32)))
+        assertEquals(listOf("https://backup.example/live-30.ts", "https://edge.example/hint-32.ts"), out.uris())
+        assertTrue("the hinted segment is dated", out.contains(at(32)))
+        assertEquals(2, f.replacedSegments)
+    }
+
     @Test fun prerollAheadOfTheBackupWaitsThenFills() {
         var backup = playlist(2091, datedLive(28, "backup"), datedLive(30, "backup"), prefetch = null)
         val f = AdPlaylistFilter { backup }

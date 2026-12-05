@@ -11,7 +11,8 @@ class LiveAlerts(private val cooldownMs: Long = 30 * 60_000L) {
 
     /** A push signal for one channel: true if it should alert (not alerted within the cooldown). */
     fun offer(c: LiveChannel, now: Long = System.currentTimeMillis()): Boolean {
-        known = (known ?: emptySet()) + c.userId
+        // Before the first poll there is no baseline yet, and a push must not stand in for it.
+        known = known?.plus(c.userId)
         if (alertedAt[c.userId]?.let { now - it < cooldownMs } == true) return false
         alertedAt[c.userId] = now
         return true

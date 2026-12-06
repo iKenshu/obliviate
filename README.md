@@ -5,78 +5,78 @@
   </picture>
 </h1>
 
-<p align="center"><b>Twitch en tu TV, sin interrupciones.</b><br>
-Abre la app, pulsa OK y mira el directo con el chat al lado. Todo desde el control remoto.</p>
+<p align="center"><b>Twitch on your TV, without the interruptions.</b><br>
+Open the app, press OK and watch the stream with chat beside it. All from the remote.</p>
 
-<p align="center"><img src="docs/screenshots/home.png" alt="Obliviate: canales seguidos en vivo" width="860"></p>
+<p align="center"><img src="docs/screenshots/home.png" alt="Obliviate: followed channels that are live" width="860"></p>
 
-<p align="center">Android TV · Kotlin · Compose for TV · Hecho para el D-pad · Interfaz en español</p>
-
----
-
-## Por qué Obliviate
-
-- **Directos sin anuncios.** Durante la pausa publicitaria, la app reproduce el directo del canal en lugar del anuncio, así que el video sigue corriendo.
-- **Baja latencia.** Estás a un par de segundos del streamer, así que el chat y el directo van a la vez.
-- **Un chat completo, no un visor.** Emotes de Twitch, 7TV, BTTV y FFZ, y todos sus badges. Escribe con el control o dictando por voz, y mezcla el chat de YouTube si el canal también emite allí.
-- **Pensado para el sofá.** Texto legible a 10 pies, foco visible en todo y navegación solo con el D-pad. Sin ratón, sin teclado.
-- **Ligera.** Está pensada para que el reproductor y el chat no se arrastren en un TV modesto.
-
-## Qué puedes hacer
-
-- **Inicio:** tus canales seguidos en vivo, "Populares en Twitch" debajo y los canales sin conexión en una barra lateral.
-- **Avisos:** una tarjeta discreta cuando un canal que sigues empieza directo mientras usas la app.
-- **Búsqueda** de canales con el D-pad.
-- **Directos** con chat en vivo: enlaces con vista previa, GIFs en línea y resaltado de subs, regalos, raids, primer mensaje y Shared Chat.
-- **VODs** con el chat reproducido en sincronía, capítulos y línea de tiempo enfocable.
-- **Inicio de sesión** con código y QR desde tu móvil, sin escribir contraseñas en el TV. El video funciona sin cuenta; con cuenta aparecen tus seguidos y puedes escribir en el chat.
-
-> **Aviso:** proyecto independiente, sin relación con Twitch Interactive, Inc. "Twitch" es marca de su titular. La app omite anuncios cosidos usando una playlist de respaldo, lo que puede ir contra los términos de servicio de Twitch: úsala bajo tu responsabilidad.
+<p align="center">Android TV · Kotlin · Compose for TV · Built for the D-pad · Spanish UI</p>
 
 ---
 
-## Para desarrolladores
+## Why Obliviate
 
-### Pruebas
+- **Streams without ads.** During an ad break the app plays the channel's live stream instead of the ad, so the video keeps running.
+- **Low latency.** You're a couple of seconds behind the streamer, so chat and stream stay in step.
+- **A full chat, not just a viewer.** Twitch, 7TV, BTTV and FFZ emotes plus all their badges. Type with the remote or dictate by voice, and mix in the YouTube chat when the channel also streams there.
+- **Made for the couch.** Text readable from 10 feet, visible focus everywhere and navigation with the D-pad only. No mouse, no keyboard.
+- **Light.** Built so the player and chat don't drag on a modest TV.
+
+## What you can do
+
+- **Home:** your followed channels that are live, "Popular on Twitch" below and offline channels in a side rail.
+- **Alerts:** a discreet card when a channel you follow goes live while you're using the app.
+- **Channel search** with the D-pad.
+- **Live streams** with live chat: link previews, inline GIFs and highlights for subs, gifts, raids, first messages and Shared Chat.
+- **VODs** with chat replayed in sync, chapters and a focusable timeline.
+- **Sign-in** with a code and QR from your phone, no typing passwords on the TV. Video works without an account; signing in adds your followed channels and lets you write in chat.
+
+> **Disclaimer:** independent project, not affiliated with Twitch Interactive, Inc. "Twitch" is a trademark of its owner. The app skips stitched ads by using a backup playlist, which may go against Twitch's terms of service: use it at your own risk.
+
+---
+
+## For developers
+
+### Tests
 
 ```bash
-./gradlew :chat:test :emotes:test :stream:test :api:test    # offline, corren en el JVM en segundos
-./gradlew :chat:test :emotes:test :stream:test -PliveTests  # + contra Twitch, 7TV, BTTV y FFZ reales
+./gradlew :chat:test :emotes:test :stream:test :api:test    # offline, run on the JVM in seconds
+./gradlew :chat:test :emotes:test :stream:test -PliveTests  # + against real Twitch, 7TV, BTTV and FFZ
 ```
 
-`-Pchannel=<login>` elige el canal en vivo para las pruebas de `:stream` (por defecto `ohnepixel`).
+`-Pchannel=<login>` picks the live channel for the `:stream` tests (default `ohnepixel`).
 
-### Estructura
+### Structure
 
-| Módulo | Tipo | Contenido |
+| Module | Type | Contents |
 |---|---|---|
-| `chat` | Kotlin/JVM | Parser IRCv3, `TwitchChatClient` (IRC sobre WebSocket, reconexión con backoff), historial reciente, resaltados, enlaces, chat de VODs |
-| `emotes` | Kotlin/JVM | Clientes de 7TV, BTTV y FFZ, badges de terceros, `EmoteRepository` (canal > global, 7TV > BTTV > FFZ), `MessageTokenizer` |
-| `stream` | Kotlin/JVM | Token GQL + usher, `MasterPlaylist`, filtrado de anuncios (`AdPlaylistFilter`, `BackupPlaylist`), `LowLatencyPlaylist` |
-| `api` | Kotlin/JVM | `HelixClient` (seguidos, en vivo, búsqueda, videos, badges), `TwitchIdClient` (device-code), `TwitchSession` |
-| `app` | Android | Pantallas Compose, ViewModels por función, imágenes con Coil 3, `PerfMonitor` |
+| `chat` | Kotlin/JVM | IRCv3 parser, `TwitchChatClient` (IRC over WebSocket, reconnect with backoff), recent history, highlights, links, VOD chat |
+| `emotes` | Kotlin/JVM | 7TV, BTTV and FFZ clients, third-party badges, `EmoteRepository` (channel > global, 7TV > BTTV > FFZ), `MessageTokenizer` |
+| `stream` | Kotlin/JVM | GQL token + usher, `MasterPlaylist`, ad filtering (`AdPlaylistFilter`, `BackupPlaylist`), `LowLatencyPlaylist` |
+| `api` | Kotlin/JVM | `HelixClient` (followed, live, search, videos, badges), `TwitchIdClient` (device code), `TwitchSession` |
+| `app` | Android | Compose screens, per-feature ViewModels, images with Coil 3, `PerfMonitor` |
 
-`chat`, `emotes`, `stream` y `api` no dependen de Android. Más contexto de producto en [PRODUCT.md](PRODUCT.md); convenciones de trabajo en [CLAUDE.md](CLAUDE.md).
+`chat`, `emotes`, `stream` and `api` don't depend on Android. More product context in [PRODUCT.md](PRODUCT.md); working conventions in [CLAUDE.md](CLAUDE.md).
 
-### Rendimiento
+### Performance
 
-Reglas aplicadas, cómo medir en un TV real con `scripts/perf.sh` y los resultados verificados están en [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+The rules applied, how to measure on a real TV with `scripts/perf.sh` and the verified results are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
-### Limitaciones conocidas
+### Known limitations
 
-- Latencia: las listas de Twitch no traen `EXT-X-SERVER-CONTROL` y ExoPlayer ignora `#EXT-X-TWITCH-PREFETCH`; la baja latencia real (~2 s) necesitaría soportar esos segmentos.
-- Los mensajes que llegan antes de cargar los emotes del canal no se vuelven a tokenizar (afecta también al historial reciente).
-- Los badges de 7TV aparecen desde el segundo mensaje de cada usuario (se consultan por usuario).
-- Sin WebSocket de 7TV (EventAPI): los cambios de emotes en vivo no se reflejan hasta reabrir el canal.
-- Los modificadores de efecto de FFZ (`ffzHyper`, `ffzSpin`…) se ignoran.
-- Sin selector de calidad.
-- Las tarjetas del inicio no muestran el avatar del canal.
-- WebP animado en Android 7–8 (API 24–27) se muestra estático.
+- Latency: Twitch playlists carry no `EXT-X-SERVER-CONTROL` and ExoPlayer ignores `#EXT-X-TWITCH-PREFETCH`; real low latency (~2 s) would need support for those segments.
+- Messages that arrive before the channel's emotes finish loading are not tokenized again (this also affects recent history).
+- 7TV badges show up from each user's second message (they are looked up per user).
+- No 7TV WebSocket (EventAPI): live emote changes don't show until the channel is reopened.
+- FFZ effect modifiers (`ffzHyper`, `ffzSpin`…) are ignored.
+- No quality selector.
+- Home cards don't show the channel avatar.
+- Animated WebP on Android 7–8 (API 24–27) is shown static.
 
-## Contribuir
+## Contributing
 
-Las issues y los pull requests son bienvenidos. Antes de abrir un PR, corre las pruebas offline de arriba.
+Issues and pull requests are welcome. Before opening a PR, run the offline tests above.
 
-## Licencia
+## License
 
-Por definir: mientras no haya un archivo `LICENSE`, todos los derechos quedan reservados.
+To be decided: until a `LICENSE` file exists, all rights are reserved.

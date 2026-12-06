@@ -1,4 +1,9 @@
-<h1 align="center">Obliviate</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/obliviate-horizontal.svg">
+    <img src="docs/brand/obliviate-horizontal-dark.svg" alt="Obliviate" height="72">
+  </picture>
+</h1>
 
 <p align="center"><b>Twitch en tu TV, sin interrupciones.</b><br>
 Abre la app, pulsa OK y mira el directo con el chat al lado. Todo desde el control remoto.</p>

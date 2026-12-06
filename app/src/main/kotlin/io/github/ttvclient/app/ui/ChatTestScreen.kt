@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
@@ -159,7 +161,7 @@ internal fun ChatPanel(
                 }
             }
             if (messages.isEmpty()) {
-                Text("Esperando mensajes…", color = Muted, modifier = Modifier.align(Alignment.Center))
+                Text(t(R.string.chat_waiting), color = Muted, modifier = Modifier.align(Alignment.Center))
             }
         }
     }
@@ -180,7 +182,7 @@ private fun SharedChatHeader(channels: List<io.github.ttvclient.app.SourceChanne
             }
         }
         Spacer(Modifier.width(8.dp))
-        Text("Chat compartido", color = Ink, fontWeight = FontWeight.Bold, fontSize = (14 * textScale).sp, maxLines = 1)
+        Text(t(R.string.chat_shared), color = Ink, fontWeight = FontWeight.Bold, fontSize = (14 * textScale).sp, maxLines = 1)
     }
 }
 
@@ -219,7 +221,7 @@ private fun PinnedCard(
                     )
                     if (pin.pinnedBy != null && !pin.pinnedBy.equals(pin.author, ignoreCase = true)) {
                         Text(
-                            "  fijado por ${pin.pinnedBy}",
+                            "  " + t(R.string.chat_pinned_by, pin.pinnedBy),
                             color = Muted,
                             fontSize = (13 * textScale).sp,
                             maxLines = 1,

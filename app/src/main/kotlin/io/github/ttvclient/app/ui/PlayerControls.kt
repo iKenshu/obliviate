@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -146,9 +148,9 @@ private fun LivePill(behindLiveSec: Int, focused: Boolean) {
         ) {
             Box(Modifier.size(8.dp).background(if (live) Signal else Muted, CircleShape))
             Spacer(Modifier.width(7.dp))
-            Caps(if (live) "En vivo" else "−${behindLiveSec} s", if (focused) Bg else Ink, 15.sp)
+            Caps(if (live) t(R.string.live) else "−${behindLiveSec} s", if (focused) Bg else Ink, 15.sp)
         }
-        if (focused) Tooltip(if (live) "Estás en vivo" else "Ir al vivo", alignEnd = false)
+        if (focused) Tooltip(if (live) t(R.string.you_are_live) else t(R.string.go_live), alignEnd = false)
     }
 }
 

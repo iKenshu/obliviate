@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -69,11 +71,11 @@ fun LiveBanner(channel: LiveChannel, actionable: Boolean, durationMs: Long, modi
                 Box(Modifier.size(6.dp).background(Signal, CircleShape))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    channel.title.trim().ifEmpty { channel.gameName.ifEmpty { "En vivo" } },
+                    channel.title.trim().ifEmpty { channel.gameName.ifEmpty { t(R.string.live) } },
                     color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (actionable) Text("OK para ver", color = Focus, fontSize = 13.sp, maxLines = 1)
+            if (actionable) Text(t(R.string.live_banner_ok), color = Focus, fontSize = 13.sp, maxLines = 1)
         }
     }
 }

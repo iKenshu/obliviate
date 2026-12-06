@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.categories
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.ttvclient.api.Category
@@ -57,7 +59,7 @@ class CategoriesViewModel(private val helix: HelixClient) : ViewModel() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: SignedOutException) {
-            _ui.update { it.copy(loading = false, error = "Sesión cerrada") }
+            _ui.update { it.copy(loading = false, error = t(R.string.signed_out)) }
         } catch (e: Exception) {
             _ui.update { it.copy(loading = false, error = e.message ?: e.toString()) }
         }

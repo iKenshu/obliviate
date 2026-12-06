@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.search
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.ttvclient.api.ChannelHit
@@ -57,7 +59,7 @@ class SearchViewModel(private val helix: HelixClient) : ViewModel() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: SignedOutException) {
-            _ui.value = SearchUi(query = text, error = "Sesión cerrada")
+            _ui.value = SearchUi(query = text, error = t(R.string.signed_out))
         } catch (e: Exception) {
             _ui.value = SearchUi(query = text, error = e.message ?: e.toString())
         }

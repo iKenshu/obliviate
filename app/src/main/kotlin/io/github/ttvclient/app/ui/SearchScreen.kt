@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,7 +76,7 @@ fun SearchScreen(
     }
 
     Column(Modifier.fillMaxSize().background(Bg).padding(start = 48.dp, end = 48.dp, top = 27.dp)) {
-        Caps("Buscar canales", Ink, 30.sp)
+        Caps(t(R.string.search_channels), Ink, 30.sp)
         Spacer(Modifier.height(16.dp))
         SearchField(
             ui.query,
@@ -91,15 +93,15 @@ fun SearchScreen(
         val results = ui.results
         when {
             ui.error != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("No se pudo buscar: ${ui.error}", color = Signal, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
+                Text(t(R.string.search_failed, ui.error.orEmpty()), color = Signal, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(16.dp))
-                HeaderButton("Reintentar", vm::retry)
+                HeaderButton(t(R.string.retry), vm::retry)
             }
             ui.loading -> SearchSkeleton()
             ui.query.trim().length < SearchViewModel.MIN_CHARS ->
-                Text("Escribe al menos 2 letras del nombre del canal.", color = Muted, fontSize = 16.sp)
+                Text(t(R.string.search_min_chars), color = Muted, fontSize = 16.sp)
             results != null && results.isEmpty() ->
-                Text("Ningún canal se llama \"${ui.query.trim()}\". Prueba con otra escritura.", color = Muted, fontSize = 16.sp)
+                Text(t(R.string.search_no_match, ui.query.trim()), color = Muted, fontSize = 16.sp)
             results != null -> LazyColumn(
                 modifier = Modifier.width(760.dp).fillMaxHeight(),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
@@ -120,7 +122,7 @@ fun SearchScreen(
 
 @Composable
 internal fun SearchField(
-    value: String, onValue: (String) -> Unit, modifier: Modifier, placeholder: String = "Nombre del canal",
+    value: String, onValue: (String) -> Unit, modifier: Modifier, placeholder: String = t(R.string.channel_name),
     imeAction: ImeAction = ImeAction.Search, onSubmit: () -> Unit = { onValue(value) },
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -171,13 +173,13 @@ private fun ResultRow(hit: ChannelHit, modifier: Modifier, onClick: () -> Unit) 
                 val sub = when {
                     hit.isLive && hit.gameName.isNotEmpty() -> hit.gameName
                     hit.isLive -> hit.title
-                    else -> "Sin conexión · OK para ver sus videos"
+                    else -> t(R.string.offline_ok_videos)
                 }
                 Text(sub, color = Muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (hit.isLive) {
                 Spacer(Modifier.width(12.dp))
-                LiveTag("En vivo")
+                LiveTag(t(R.string.live))
             }
         }
     }

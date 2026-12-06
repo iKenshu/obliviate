@@ -86,7 +86,7 @@ class ChatViewModel(
 
     /** Links what the viewer typed, or unlinks with null. */
     fun linkYouTube(input: String?) {
-        val handle = input?.let { YouTubeChat.handle(it) ?: run { _sendStatus.value = "Ese canal de YouTube no es válido"; return } }
+        val handle = input?.let { YouTubeChat.handle(it) ?: run { _sendStatus.value = t(R.string.yt_invalid); return } }
         saveYouTube(handle)
         _youTube.value = handle
         followYouTube(handle)
@@ -101,9 +101,9 @@ class ChatViewModel(
             if (handle == null) return@launch
             feed(handle).collect { ev ->
                 when (ev) {
-                    YouTubeEvent.Live -> _sendStatus.value = "Chat de YouTube conectado"
-                    YouTubeEvent.Offline -> _sendStatus.value = "$handle no está en vivo en YouTube"
-                    YouTubeEvent.Failed -> _sendStatus.value = "No se pudo leer el chat de YouTube"
+                    YouTubeEvent.Live -> _sendStatus.value = t(R.string.yt_connected)
+                    YouTubeEvent.Offline -> _sendStatus.value = t(R.string.yt_not_live, handle)
+                    YouTubeEvent.Failed -> _sendStatus.value = t(R.string.yt_read_failed)
                     is YouTubeEvent.Message -> {
                         counter.incrementAndGet()
                         incoming += ev.toUi(emotes.map.value)
@@ -144,11 +144,11 @@ class ChatViewModel(
     fun send(text: String) {
         val post = sender ?: return
         _recent.update { (listOf(text) + it.filter { c -> c != text }).take(MAX_RECENT) }
-        val room = roomId.value ?: run { _sendStatus.value = "El chat aún no está listo"; return }
+        val room = roomId.value ?: run { _sendStatus.value = t(R.string.chat_not_ready); return }
         viewModelScope.launch(Dispatchers.IO) {
             _sendStatus.value = runCatching { post(room, text) }.fold(
-                { if (it.sent) "Enviado: $text" else "No enviado: ${it.dropReason ?: "rechazado"}" },
-                { "No se pudo enviar: ${it.message}" },
+                { if (it.sent) t(R.string.chat_sent, text) else t(R.string.chat_not_sent, it.dropReason ?: t(R.string.chat_rejected)) },
+                { t(R.string.chat_send_failed, it.message.orEmpty()) },
             )
         }
     }

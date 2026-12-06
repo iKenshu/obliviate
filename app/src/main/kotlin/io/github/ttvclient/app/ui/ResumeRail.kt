@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +77,7 @@ private fun ResumeCard(r: VodProgress.Resume, modifier: Modifier, onClick: () ->
             )
             Text(remaining(r.entry), color = Muted, fontSize = 13.sp, maxLines = 1)
             Text(
-                r.video.title.ifBlank { "Sin título" }, Modifier.padding(top = 4.dp),
+                r.video.title.ifBlank { t(R.string.untitled) }, Modifier.padding(top = 4.dp),
                 color = if (focused) Ink else Ink.copy(alpha = 0.8f),
                 fontSize = 13.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
@@ -88,9 +90,9 @@ private fun remaining(e: VodProgress.Entry): String {
     val h = min / 60
     val m = min % 60
     return when {
-        e.durationMs <= 0 -> "Continuar"
-        h == 0L -> "Faltan $m min"
-        m == 0L -> "Faltan $h h"
-        else -> "Faltan $h h $m min"
+        e.durationMs <= 0 -> t(R.string.resume_continue)
+        h == 0L -> t(R.string.resume_left_min, m)
+        m == 0L -> t(R.string.resume_left_h, h)
+        else -> t(R.string.resume_left_h_min, h, m)
     }
 }

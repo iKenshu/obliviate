@@ -4,7 +4,7 @@ Cliente de Twitch de terceros para Android TV. Ver [README.md](README.md) (estad
 
 ## Reglas del proyecto
 
-- **Idioma de la UI: español.** Textos de usuario en español; código y commits en inglés.
+- **Idioma de la UI: inglés y español.** Todo texto de usuario va en `res/values/strings.xml` (inglés, por defecto) y `res/values-es/strings.xml`, y se lee con `t(R.string.…)` / `tp(R.plurals.…)` de `AppText.kt`; nunca literales en el código. El idioma sigue al de la TV y se cambia en Ajustes. Código y commits en inglés.
 - **TV, 10 pies, solo D-pad.** Todo elemento enfocable necesita estado de foco visible; texto legible desde el sofá; márgenes seguros por overscan. El foco no debe cambiar el tamaño del layout (reservar el espacio).
 - **Ligereza ante todo.** Nada que cueste rendimiento en el reproductor o el chat. Mide en build **release**; el debug de Compose es mucho más lento.
 - **Tema «Transmisión»** (`app/.../ui/Theme.kt`): ciruela (`Bg`, `Panel`, `PanelRaised`), texto `Ink`/`Muted`. El magenta `Signal` es solo para EN VIVO y avisos; no lo uses como decoración.

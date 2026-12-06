@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.following
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -85,7 +87,7 @@ class FollowingViewModel(private val helix: HelixClient, private val session: Tw
         } catch (e: Exception) {
             Log.w("Following", "load failed", e)
             val offline = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException
-            _ui.update { it.copy(loading = false, error = if (offline) "Sin conexión a internet" else "No pudimos cargar tu lista") }
+            _ui.update { it.copy(loading = false, error = if (offline) t(R.string.offline_no_internet) else t(R.string.load_list_failed)) }
         }
     }
 

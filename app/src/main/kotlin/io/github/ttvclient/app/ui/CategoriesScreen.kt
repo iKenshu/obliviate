@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +68,7 @@ fun CategoriesScreen(vm: CategoriesViewModel, onOpen: (Category) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(Bg).padding(start = 48.dp, end = 48.dp, top = 27.dp)) {
-        Caps("Categorías", Ink, 30.sp)
+        Caps(t(R.string.categories), Ink, 30.sp)
         Spacer(Modifier.height(16.dp))
         SearchField(
             ui.query, vm::onQuery,
@@ -75,17 +77,17 @@ fun CategoriesScreen(vm: CategoriesViewModel, onOpen: (Category) -> Unit) {
                     runCatching { gridFocus.requestFocus() }.isSuccess
                 } else false
             },
-            placeholder = "Nombre del juego",
+            placeholder = t(R.string.game_name),
         )
         Spacer(Modifier.height(20.dp))
         when {
             ui.error != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("No se pudo cargar: ${ui.error}", color = Signal, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
+                Text(t(R.string.load_failed, ui.error.orEmpty()), color = Signal, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(16.dp))
-                HeaderButton("Reintentar", vm::retry)
+                HeaderButton(t(R.string.retry), vm::retry)
             }
             ui.loading && ui.categories.isEmpty() -> SkeletonGrid(columns = 6, rows = 2, hGap = 20.dp, vGap = 24.dp, thumbAspect = 3f / 4f, radius = 6.dp, lines = 2)
-            ui.categories.isEmpty() -> Text("Ninguna categoría coincide con \"${ui.query.trim()}\".", color = Muted, fontSize = 16.sp)
+            ui.categories.isEmpty() -> Text(t(R.string.no_category_match, ui.query.trim()), color = Muted, fontSize = 16.sp)
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(6),
                 modifier = Modifier.fillMaxSize(),
@@ -155,15 +157,15 @@ fun CategoryScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Caps(category.name, Ink, 30.sp, Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(14.dp))
-            if (ui.streams.isNotEmpty()) Text("${ui.streams.size} en vivo", color = Muted, fontSize = 17.sp)
+            if (ui.streams.isNotEmpty()) Text(t(R.string.streams_live, ui.streams.size), color = Muted, fontSize = 17.sp)
         }
         Spacer(Modifier.height(20.dp))
         when {
             ui.error != null && ui.streams.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("No se pudo cargar: ${ui.error}", color = Signal, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
+                Text(t(R.string.load_failed, ui.error.orEmpty()), color = Signal, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
             }
             ui.loading && ui.streams.isEmpty() -> SkeletonGrid(columns = 3, rows = 2, hGap = 24.dp, vGap = 32.dp, thumbAspect = 16f / 9f, radius = 8.dp)
-            ui.streams.isEmpty() -> Text("Nadie transmite esta categoría ahora mismo.", color = Muted, fontSize = 16.sp)
+            ui.streams.isEmpty() -> Text(t(R.string.nobody_streaming_category), color = Muted, fontSize = 16.sp)
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.fillMaxSize(),

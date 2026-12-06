@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -149,28 +151,28 @@ fun PlayerScreen(
     }
     LaunchedEffect(pin?.preview) { pinOpen = pin != null }
     val controls = listOf(
-        Control(ControlKind.PlayPause, if (paused) Icons.Play else Icons.Pause, if (paused) "Reanudar" else "Pausar"),
-        Control(ControlKind.GoLive, Icons.Live, "Ir al vivo", enabled = behindLiveSec > 0),
-        Control(ControlKind.Quality, Icons.Quality, "Calidad", quality?.label ?: "Auto", listOf("Automática") + qualities.map { it.label }, qualityIndex),
-        Control(ControlKind.ChatSize, Icons.Chat, "Chat", chatSize.label, ChatSize.entries.map { it.label }, chatSize.ordinal),
-        Control(ControlKind.ChatText, Icons.TextSize, "Texto del chat", chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
-        Control(ControlKind.Stats, Icons.Stats, "Estadísticas", on = showHud),
+        Control(ControlKind.PlayPause, if (paused) Icons.Play else Icons.Pause, if (paused) t(R.string.resume) else t(R.string.pause)),
+        Control(ControlKind.GoLive, Icons.Live, t(R.string.go_live), enabled = behindLiveSec > 0),
+        Control(ControlKind.Quality, Icons.Quality, t(R.string.quality), quality?.label ?: t(R.string.auto), listOf(t(R.string.automatic)) + qualities.map { it.label }, qualityIndex),
+        Control(ControlKind.ChatSize, Icons.Chat, t(R.string.chat), chatSize.label, ChatSize.entries.map { it.label }, chatSize.ordinal),
+        Control(ControlKind.ChatText, Icons.TextSize, t(R.string.chat_text), chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
+        Control(ControlKind.Stats, Icons.Stats, t(R.string.stats), on = showHud),
     ) + listOfNotNull(
         if (chat.canLinkYouTube) Control(
-            ControlKind.YouTube, Icons.YouTube, "Chat de YouTube", youTube,
-            if (youTube != null) listOf("Cambiar canal", "Quitar") else emptyList(), selected = -1, on = youTube != null,
+            ControlKind.YouTube, Icons.YouTube, t(R.string.youtube_chat), youTube,
+            if (youTube != null) listOf(t(R.string.change_channel), t(R.string.remove)) else emptyList(), selected = -1, on = youTube != null,
         ) else null,
     ) + listOfNotNull(
         if (pip != null) Control(
-            ControlKind.SecondChannel, Icons.Pip, "Segundo canal", pip.channel,
-            if (pip.channel != null) listOf("Intercambiar", "Cerrar") else emptyList(), selected = -1, on = pip.channel != null,
+            ControlKind.SecondChannel, Icons.Pip, t(R.string.second_channel), pip.channel,
+            if (pip.channel != null) listOf(t(R.string.swap), t(R.string.close)) else emptyList(), selected = -1, on = pip.channel != null,
         ) else null,
     ) + listOfNotNull(
-        if (onVideos != null) Control(ControlKind.Videos, Icons.Videos, "VODs") else null,
+        if (onVideos != null) Control(ControlKind.Videos, Icons.Videos, t(R.string.vods)) else null,
     ) + listOfNotNull(
-        if (chat.canSend) Control(ControlKind.Emotes, Icons.Emote, "Enviar emote") else null,
-        if (chat.canSend) Control(ControlKind.Voice, Icons.Mic, "Escribir por voz") else null,
-    ) + listOfNotNull(if (pin != null) Control(ControlKind.Pin, Icons.Pin, "Mensaje fijado", on = pinOpen) else null)
+        if (chat.canSend) Control(ControlKind.Emotes, Icons.Emote, t(R.string.send_emote)) else null,
+        if (chat.canSend) Control(ControlKind.Voice, Icons.Mic, t(R.string.dictate)) else null,
+    ) + listOfNotNull(if (pin != null) Control(ControlKind.Pin, Icons.Pin, t(R.string.pinned_message), on = pinOpen) else null)
     LaunchedEffect(controls.size) { if (focused > controls.lastIndex) focused = controls.lastIndex }
     fun choose(control: ControlKind, choice: Int) = when (control) {
         ControlKind.Quality -> player.setQuality(if (choice == 0) null else qualities[choice - 1])
@@ -319,7 +321,7 @@ fun PlayerScreen(
                 ) {
                     Box(Modifier.size(7.dp).background(Muted, CircleShape))
                     Spacer(Modifier.width(9.dp))
-                    Text("Anuncio omitido", color = Color.White, fontSize = 14.sp)
+                    Text(t(R.string.ad_skipped), color = Color.White, fontSize = 14.sp)
                 }
             }
             if (chatSize == ChatSize.OVERLAY) {
@@ -360,7 +362,7 @@ fun PlayerScreen(
                 )
                 PlayerControls(
                     channel = null,
-                    status = if (paused) "En pausa" else statusLabel(stats.status),
+                    status = if (paused) t(R.string.paused) else statusLabel(stats.status),
                     behindLiveSec = behindLiveSec,
                     controls = controls,
                     gapAfter = 2,
@@ -443,10 +445,10 @@ private const val EMOTE_PAGE = 8
 
 private fun statusLabel(status: String): String? = when {
     status.startsWith("playing") -> null
-    status.startsWith("buffering") -> "Cargando…"
-    status.startsWith("error") -> "Error de reproducción · reintentando"
-    status.startsWith("ended") -> "La transmisión terminó"
-    else -> "Conectando…"
+    status.startsWith("buffering") -> t(R.string.loading)
+    status.startsWith("error") -> t(R.string.playback_error)
+    status.startsWith("ended") -> t(R.string.stream_ended)
+    else -> t(R.string.connecting)
 }
 
 @Composable

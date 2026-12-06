@@ -10,7 +10,7 @@ Open the app, press OK and watch the stream with chat beside it. All from the re
 
 <p align="center"><img src="docs/screenshots/home.png" alt="Obliviate: followed channels that are live" width="860"></p>
 
-<p align="center">Android TV · Kotlin · Compose for TV · Built for the D-pad · Spanish UI</p>
+<p align="center">Android TV · Kotlin · Compose for TV · Built for the D-pad · English and Spanish UI</p>
 
 ---
 
@@ -29,6 +29,7 @@ Open the app, press OK and watch the stream with chat beside it. All from the re
 - **Channel search** with the D-pad.
 - **Live streams** with live chat: link previews, inline GIFs and highlights for subs, gifts, raids, first messages and Shared Chat.
 - **VODs** with chat replayed in sync, chapters and a focusable timeline.
+- **Your language.** The app follows the TV's language (English or Spanish) and you can switch it in Settings.
 - **Sign-in** with a code and QR from your phone, no typing passwords on the TV. Video works without an account; signing in adds your followed channels and lets you write in chat.
 
 > **Disclaimer:** independent project, not affiliated with Twitch Interactive, Inc. "Twitch" is a trademark of its owner. The app skips stitched ads by using a backup playlist, which may go against Twitch's terms of service: use it at your own risk.

@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,12 +35,16 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import io.github.ttvclient.app.AppSettings
+import io.github.ttvclient.app.AppText
+import io.github.ttvclient.app.Language
+import io.github.ttvclient.app.tp
 import io.github.ttvclient.app.BuildConfig
 import io.github.ttvclient.app.player.VodProgress
 
 @Composable
 fun SettingsScreen(settings: AppSettings, progress: VodProgress) {
     var showResume by remember { mutableStateOf(settings.showResume) }
+    var language by remember { mutableStateOf(settings.language) }
     var saved by remember { mutableIntStateOf(progress.count()) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -47,16 +53,30 @@ fun SettingsScreen(settings: AppSettings, progress: VodProgress) {
     }
 
     Column(Modifier.fillMaxSize().background(Bg).padding(start = 48.dp, end = 48.dp, top = 27.dp)) {
-        Caps("Ajustes", Ink, 30.sp)
+        Caps(t(R.string.settings_title), Ink, 30.sp)
         Spacer(Modifier.height(28.dp))
-        Caps("Continuar viendo", Muted, 18.sp)
+        Caps(t(R.string.settings_general), Muted, 18.sp)
         Spacer(Modifier.height(12.dp))
         Column(Modifier.width(860.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SettingRow(
-                title = "Mostrar en Inicio",
-                detail = "Los videos que dejaste a medias, debajo de lo que está en vivo.",
-                value = if (showResume) "Sí" else "No",
+                title = t(R.string.settings_language),
+                detail = t(R.string.settings_language_detail),
+                value = t(language.labelRes),
                 modifier = Modifier.focusRequester(first),
+            ) {
+                language = Language.entries[(language.ordinal + 1) % Language.entries.size]
+                settings.language = language
+                AppText.use(language)
+            }
+        }
+        Spacer(Modifier.height(28.dp))
+        Caps(t(R.string.settings_continue_watching), Muted, 18.sp)
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.width(860.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SettingRow(
+                title = t(R.string.settings_show_on_home),
+                detail = t(R.string.settings_show_on_home_detail),
+                value = if (showResume) t(R.string.yes) else t(R.string.no),
             ) {
                 showResume = !showResume
                 settings.showResume = showResume
@@ -67,7 +87,7 @@ fun SettingsScreen(settings: AppSettings, progress: VodProgress) {
             }
         }
         Spacer(Modifier.weight(1f))
-        Text("Versión ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 32.dp))
+        Text(t(R.string.settings_version, BuildConfig.VERSION_NAME), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 32.dp))
     }
 }
 
@@ -76,13 +96,13 @@ private fun DeleteRow(saved: Int, onDelete: () -> Unit) {
     var confirming by remember { mutableStateOf(false) }
     val none = saved == 0
     SettingRow(
-        title = "Borrar historial",
+        title = t(R.string.settings_clear_history),
         detail = when {
-            none -> "No hay videos guardados."
-            confirming -> "¿Borrar $saved ${if (saved == 1) "video" else "videos"}? No se puede deshacer."
-            else -> "$saved ${if (saved == 1) "video guardado" else "videos guardados"} en esta TV."
+            none -> t(R.string.settings_no_saved)
+            confirming -> tp(R.plurals.settings_delete_confirm, saved)
+            else -> tp(R.plurals.settings_saved_count, saved)
         },
-        value = if (confirming) "OK para borrar" else "",
+        value = if (confirming) t(R.string.settings_ok_to_delete) else "",
         danger = confirming,
         modifier = Modifier.onFocusChanged { if (!it.isFocused) confirming = false },
     ) {

@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -7,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import io.github.ttvclient.app.AppText
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,7 +65,7 @@ internal class VoiceInput(private val context: Context, private val askPermissio
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            state = VoiceState.Error("Este dispositivo no tiene reconocimiento de voz")
+            state = VoiceState.Error(t(R.string.voice_unavailable))
             return
         }
         recognizer?.destroy()
@@ -72,12 +75,12 @@ internal class VoiceInput(private val context: Context, private val askPermissio
             setRecognitionListener(object : RecognitionListener {
                 override fun onPartialResults(b: Bundle?) { first(b)?.let { state = VoiceState.Listening(it) } }
                 override fun onResults(b: Bundle?) {
-                    val t = first(b)
-                    state = if (t.isNullOrBlank()) VoiceState.Error("No te entendí") else VoiceState.Confirm(t.trim())
+                    val heard = first(b)
+                    state = if (heard.isNullOrBlank()) VoiceState.Error(t(R.string.voice_not_understood)) else VoiceState.Confirm(heard.trim())
                 }
                 override fun onError(error: Int) {
                     // After Back/cancel the recognizer reports an error; don't resurrect the overlay.
-                    if (state is VoiceState.Listening) state = VoiceState.Error(if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) "No te entendí" else "Error de voz ($error)")
+                    if (state is VoiceState.Listening) state = VoiceState.Error(if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) t(R.string.voice_not_understood) else t(R.string.voice_error, error))
                 }
                 override fun onReadyForSpeech(p: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
@@ -90,6 +93,7 @@ internal class VoiceInput(private val context: Context, private val askPermissio
             startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, AppText.locale.toLanguageTag())
             })
         }
     }
@@ -136,7 +140,7 @@ internal fun VoiceInput.apply(s: Suggestion) {
 internal fun VoiceComposer(state: VoiceState, suggestions: List<Suggestion>, sel: Int, budget: AnimationBudget, modifier: Modifier = Modifier) {
     val line = when (state) {
         VoiceState.Idle -> return
-        is VoiceState.Listening -> "🎤 " + state.partial.ifEmpty { "Escuchando…" }
+        is VoiceState.Listening -> "🎤 " + state.partial.ifEmpty { t(R.string.voice_listening) }
         is VoiceState.Confirm -> state.text
         is VoiceState.Error -> state.message
     }
@@ -148,7 +152,7 @@ internal fun VoiceComposer(state: VoiceState, suggestions: List<Suggestion>, sel
         Text(line, color = Color.White, fontSize = 16.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
         if (state is VoiceState.Confirm) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Chip(sel == 0) { Text("Enviar", color = Color.White, fontSize = 13.sp) }
+                Chip(sel == 0) { Text(t(R.string.send), color = Color.White, fontSize = 13.sp) }
                 suggestions.forEachIndexed { i, s ->
                     Chip(sel == i + 1) {
                         EmoteImage(s.emote, minOf(24f, 32f / s.emote.aspectRatio.coerceAtLeast(0.1f)).dp, if (sel == i + 1) budget else null, animate = sel == i + 1)
@@ -157,7 +161,7 @@ internal fun VoiceComposer(state: VoiceState, suggestions: List<Suggestion>, sel
                     }
                 }
             }
-            Text("◀ ▶ elegir · OK confirmar · Atrás cancelar", color = Muted, fontSize = 11.sp)
+            Text(t(R.string.voice_hint), color = Muted, fontSize = 11.sp)
         }
     }
 }

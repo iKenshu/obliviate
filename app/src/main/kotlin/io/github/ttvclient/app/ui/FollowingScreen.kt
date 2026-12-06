@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -174,14 +176,14 @@ fun FollowingScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(error, color = Ink, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
                             Spacer(Modifier.width(16.dp))
-                            HeaderButton("Reintentar", vm::refresh)
+                            HeaderButton(t(R.string.retry), vm::refresh)
                         }
                     }
                 }
                 when {
                     following == null -> if (ui.loading) fullRow("loading") { HomeSkeleton(LEAD_HEIGHT) }
                     following.live.isEmpty() -> fullRow("live-empty") {
-                        Text("Ninguno de los canales que sigues está en vivo ahora. Mira lo más visto.", color = Muted, fontSize = 16.sp)
+                        Text(t(R.string.nobody_live), color = Muted, fontSize = 16.sp)
                     }
                     else -> {
                         fullRow("lead") {
@@ -216,7 +218,7 @@ fun FollowingScreen(
                 if (following != null && resume.isNotEmpty()) {
                     fullRow("resume") {
                         Column {
-                            Caps("Continuar viendo", Muted, 16.sp, Modifier.padding(top = if (following.live.isEmpty()) 8.dp else 20.dp))
+                            Caps(t(R.string.settings_continue_watching), Muted, 16.sp, Modifier.padding(top = if (following.live.isEmpty()) 8.dp else 20.dp))
                             Spacer(Modifier.height(14.dp))
                             ResumeRail(resume, onResume)
                         }
@@ -224,7 +226,7 @@ fun FollowingScreen(
                 }
                 if (following != null && ui.popular.isNotEmpty()) {
                     fullRow("popular-title") {
-                        Caps("Populares en Twitch", Muted, 16.sp, Modifier.padding(top = if (following.live.isEmpty()) 8.dp else 20.dp))
+                        Caps(t(R.string.popular_on_twitch), Muted, 16.sp, Modifier.padding(top = if (following.live.isEmpty()) 8.dp else 20.dp))
                     }
                     items(ui.popular, key = { "pop-${it.userId}" }) { c ->
                         LiveCard(
@@ -290,7 +292,7 @@ private fun FollowingRail(
                     .clip(RoundedCornerShape(10.dp)).background(PanelRaised).padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(if (isLive) "OK para ver el directo" else "OK para ver sus videos", color = Muted, fontSize = 13.sp, maxLines = 1)
+                Text(if (isLive) t(R.string.ok_watch_live) else t(R.string.ok_watch_videos), color = Muted, fontSize = 13.sp, maxLines = 1)
             }
         }
     }
@@ -344,25 +346,25 @@ private fun Header(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Caps("Siguiendo", Ink, 26.sp)
+                Caps(t(R.string.following), Ink, 26.sp)
                 if (liveCount != null && liveCount > 0) {
                     Spacer(Modifier.width(14.dp))
-                    Text("$liveCount en vivo", color = Muted, fontSize = 15.sp)
+                    Text(t(R.string.live_count, liveCount), color = Muted, fontSize = 15.sp)
                 }
             }
             Text(
-                if (loading) "Actualizando…" else " ",
+                if (loading) t(R.string.updating) else " ",
                 color = Muted,
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        HeaderButton("Categorías", onCategories)
+        HeaderButton(t(R.string.categories), onCategories)
         Spacer(Modifier.width(12.dp))
-        HeaderButton("Buscar", onSearch)
+        HeaderButton(t(R.string.search), onSearch)
         Spacer(Modifier.width(12.dp))
-        HeaderButton("Ajustes", onSettings)
+        HeaderButton(t(R.string.settings_title), onSettings)
         Spacer(Modifier.width(12.dp))
         AccountAvatar(login, avatar, onAccount, Modifier.focusRequester(accountFocus))
     }
@@ -458,7 +460,7 @@ internal fun LiveCard(
                     Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC111216))),
                 ),
             )
-            if (showTag) LiveTag("En vivo", Modifier.align(Alignment.TopStart).padding(10.dp))
+            if (showTag) LiveTag(t(R.string.live), Modifier.align(Alignment.TopStart).padding(10.dp))
             if (liveDot) Box(Modifier.align(Alignment.TopStart).padding(14.dp).size(12.dp).background(Signal, CircleShape))
             Row(
                 Modifier.align(Alignment.BottomStart).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -524,19 +526,19 @@ private fun AccountDialog(login: String, onDismiss: () -> Unit, onSignOut: () ->
         Column(
             Modifier.width(420.dp).background(PanelRaised, RoundedCornerShape(6.dp)).padding(28.dp),
         ) {
-            Caps("Cuenta", Muted, 14.sp)
+            Caps(t(R.string.account), Muted, 14.sp)
             Spacer(Modifier.height(6.dp))
-            Text("Sesión iniciada como @$login", color = Ink, fontSize = 16.sp)
+            Text(t(R.string.signed_in_as, login), color = Ink, fontSize = 16.sp)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Si cierras sesión tendrás que volver a vincular la TV con el código QR.",
+                t(R.string.sign_out_warning),
                 color = Muted, fontSize = 15.sp,
             )
             Spacer(Modifier.height(24.dp))
             Row {
-                HeaderButton("Cancelar", onDismiss, Modifier.focusRequester(cancelFocus))
+                HeaderButton(t(R.string.cancel), onDismiss, Modifier.focusRequester(cancelFocus))
                 Spacer(Modifier.width(12.dp))
-                HeaderButton("Cerrar sesión", onSignOut)
+                HeaderButton(t(R.string.sign_out), onSignOut)
             }
         }
     }
@@ -549,8 +551,8 @@ private fun parseUtc(iso: String): Long? = runCatching {
 }.getOrNull()
 
 internal fun viewers(n: Int): String = when {
-    n >= 10_000 -> "${n / 1000} mil"
-    n >= 1_000 -> String.format(Locale("es"), "%.1f mil", n / 1000f)
+    n >= 10_000 -> t(R.string.count_thousands, n / 1000)
+    n >= 1_000 -> t(R.string.count_thousands_decimal, n / 1000f)
     else -> n.toString()
 }
 

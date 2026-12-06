@@ -17,45 +17,47 @@ internal object ChatHighlights {
     private const val GREEN = 0xFF3ECF8E.toInt()
     private const val GREY = 0xFF9A9CA6.toInt()
 
-    private val spanish = Locale("es")
+    private fun number(n: Number): String = NumberFormat.getIntegerInstance(AppText.locale).format(n)
 
     fun describe(m: ChatMessage): UiHighlight? {
-        val name = if (m.login == ChatHighlight.ANONYMOUS_LOGIN) "Un anónimo" else m.displayName
+        val name = if (m.login == ChatHighlight.ANONYMOUS_LOGIN) t(R.string.hl_anonymous) else m.displayName
         return when (val h = m.highlight) {
             null -> null
             is ChatHighlight.Sub -> UiHighlight(
                 buildString {
-                    append(name)
-                    append(if (h.isPrime) " se suscribió con Prime" else " se suscribió" + tier(h.plan, " · "))
-                    if (h.months > 1) append(" · ${h.months} meses")
+                    if (h.isPrime) append(t(R.string.hl_sub_prime, name))
+                    else {
+                        append(t(R.string.hl_sub, name))
+                        tier(h.plan)?.let { append(" · ").append(t(R.string.hl_tier, it)) }
+                    }
+                    if (h.months > 1) append(" · ").append(tp(R.plurals.months_count, h.months))
                 },
                 PURPLE,
             )
             is ChatHighlight.Gift -> UiHighlight(
-                "$name regaló una suscripción${tier(h.plan, " de ")} a ${h.recipient}" +
-                    if (h.months > 1) " (${h.months} meses)" else "",
+                (tier(h.plan)?.let { t(R.string.hl_gift_tier, name, h.recipient, it) } ?: t(R.string.hl_gift, name, h.recipient)) +
+                    if (h.months > 1) " (${tp(R.plurals.months_count, h.months)})" else "",
                 PURPLE,
             )
             is ChatHighlight.MysteryGift -> UiHighlight(
-                (if (h.count == 1) "$name regaló una suscripción a la comunidad"
-                else "$name regaló ${h.count} suscripciones a la comunidad") +
-                    if (h.senderTotal > h.count) " · ${NumberFormat.getIntegerInstance(spanish).format(h.senderTotal)} en total" else "",
+                (if (h.count == 1) t(R.string.hl_mystery_one, name) else t(R.string.hl_mystery_many, name, h.count)) +
+                    if (h.senderTotal > h.count) " · " + t(R.string.hl_gift_total, number(h.senderTotal)) else "",
                 PURPLE,
             )
             is ChatHighlight.Upgrade -> UiHighlight(
                 when {
-                    h.fromPrime -> "$name pasó de Prime a una suscripción de pago"
-                    h.fromGifter != null -> "$name continúa la suscripción que le regaló ${h.fromGifter}"
-                    else -> "$name continúa la suscripción que le regalaron"
+                    h.fromPrime -> t(R.string.hl_upgrade_prime, name)
+                    h.fromGifter != null -> t(R.string.hl_upgrade_gifter, name, h.fromGifter.orEmpty())
+                    else -> t(R.string.hl_upgrade_gift, name)
                 },
                 PURPLE,
             )
             is ChatHighlight.Raid -> UiHighlight(
-                "$name llega en raid con ${NumberFormat.getIntegerInstance(spanish).format(h.viewers)} espectadores",
+                t(R.string.hl_raid, name, number(h.viewers)),
                 ORANGE,
             )
             is ChatHighlight.Announcement -> UiHighlight(
-                "Anuncio",
+                t(R.string.hl_announcement),
                 when (h.color.uppercase()) {
                     "BLUE" -> BLUE
                     "GREEN" -> GREEN
@@ -63,23 +65,23 @@ internal object ChatHighlights {
                     else -> PURPLE
                 },
             )
-            ChatHighlight.FirstMessage -> UiHighlight("Primer mensaje", TEAL)
+            ChatHighlight.FirstMessage -> UiHighlight(t(R.string.hl_first_message), TEAL)
             is ChatHighlight.WatchStreak -> UiHighlight(
-                "$name lleva ${h.streams} directos seguidos viendo el canal",
+                t(R.string.hl_watch_streak, name, h.streams),
                 TEAL,
             )
             is ChatHighlight.BitsBadge -> UiHighlight(
-                "$name desbloqueó la insignia de ${NumberFormat.getIntegerInstance(spanish).format(h.bits)} bits",
+                t(R.string.hl_bits, name, number(h.bits)),
                 PURPLE,
             )
             is ChatHighlight.Other -> m.systemText?.let { UiHighlight(it, GREY) }
         }
     }
 
-    private fun tier(plan: String, prefix: String): String = when (plan) {
-        "1000" -> "${prefix}nivel 1"
-        "2000" -> "${prefix}nivel 2"
-        "3000" -> "${prefix}nivel 3"
-        else -> ""
+    private fun tier(plan: String): Int? = when (plan) {
+        "1000" -> 1
+        "2000" -> 2
+        "3000" -> 3
+        else -> null
     }
 }

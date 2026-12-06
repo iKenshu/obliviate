@@ -9,6 +9,10 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(SHOW_RESUME, true)
         set(v) = prefs.edit().putBoolean(SHOW_RESUME, v).apply()
 
+    var language: Language
+        get() = Language.entries.firstOrNull { it.name == prefs.getString(LANGUAGE, null) } ?: Language.SYSTEM
+        set(v) = prefs.edit().putString(LANGUAGE, v.name).apply()
+
     /** The YouTube `@handle` whose chat is mixed into Twitch channel [login], or null. */
     fun youTube(login: String): String? = prefs.getString("youtube_${login.lowercase()}", null)
 
@@ -16,5 +20,6 @@ class AppSettings(context: Context) {
 
     private companion object {
         const val SHOW_RESUME = "show_resume"
+        const val LANGUAGE = "language"
     }
 }

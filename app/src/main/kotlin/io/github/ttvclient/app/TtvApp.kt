@@ -33,6 +33,11 @@ import java.util.concurrent.TimeUnit
 
 class TtvApp : Application(), SingletonImageLoader.Factory {
 
+    override fun onCreate() {
+        super.onCreate()
+        AppText.init(this, settings.language)
+    }
+
     val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
             // Caches emote API JSON (providers send Cache-Control). Images use Coil's disk cache.

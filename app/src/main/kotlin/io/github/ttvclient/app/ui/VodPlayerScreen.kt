@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -107,14 +109,14 @@ fun VodPlayerScreen(
 
     val qualityIndex = (qualities.indexOf(quality) + 1).coerceAtLeast(0)
     val controls = listOf(
-        Control(ControlKind.SeekBack, Icons.Replay10, "Retroceder 10 s"),
-        Control(ControlKind.PlayPause, if (paused) Icons.Play else Icons.Pause, if (paused) "Reanudar" else "Pausar"),
-        Control(ControlKind.SeekForward, Icons.Forward30, "Avanzar 30 s"),
-        Control(ControlKind.Quality, Icons.Quality, "Calidad", quality?.label ?: "Auto", listOf("Automática") + qualities.map { it.label }, qualityIndex),
-        Control(ControlKind.ChatSize, Icons.Chat, "Chat", chatSize.label, vodChatSizes.map { it.label }, vodChatSizes.indexOf(chatSize)),
-        Control(ControlKind.ChatText, Icons.TextSize, "Texto del chat", chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
+        Control(ControlKind.SeekBack, Icons.Replay10, t(R.string.rewind_10)),
+        Control(ControlKind.PlayPause, if (paused) Icons.Play else Icons.Pause, if (paused) t(R.string.resume) else t(R.string.pause)),
+        Control(ControlKind.SeekForward, Icons.Forward30, t(R.string.forward_30)),
+        Control(ControlKind.Quality, Icons.Quality, t(R.string.quality), quality?.label ?: t(R.string.auto), listOf(t(R.string.automatic)) + qualities.map { it.label }, qualityIndex),
+        Control(ControlKind.ChatSize, Icons.Chat, t(R.string.chat), chatSize.label, vodChatSizes.map { it.label }, vodChatSizes.indexOf(chatSize)),
+        Control(ControlKind.ChatText, Icons.TextSize, t(R.string.chat_text), chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
     ) + listOfNotNull(
-        if (chapters.size > 1) Control(ControlKind.Chapters, Icons.Chapters, "Capítulos", chapters[chapterIndex].title, chapters.map { it.title }, chapterIndex, choiceImages = chapters.map { it.boxArtUrl }) else null,
+        if (chapters.size > 1) Control(ControlKind.Chapters, Icons.Chapters, t(R.string.chapters), chapters[chapterIndex].title, chapters.map { it.title }, chapterIndex, choiceImages = chapters.map { it.boxArtUrl }) else null,
     )
     fun choose(control: ControlKind, choice: Int) = when (control) {
         ControlKind.Quality -> player.options.setQuality(if (choice == 0) null else qualities[choice - 1])
@@ -213,11 +215,11 @@ fun VodPlayerScreen(
             VideoSurface(player.player)
             (status as? VodStatus.Unavailable)?.let { u ->
                 Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Caps(if (u.subOnly) "Solo para suscriptores" else "Video no disponible", Ink, 28.sp)
+                    Caps(if (u.subOnly) t(R.string.sub_only) else t(R.string.video_unavailable), Ink, 28.sp)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        if (u.subOnly) "Twitch solo deja ver este video a los suscriptores del canal."
-                        else "Puede que se haya borrado o que aún se esté procesando.",
+                        if (u.subOnly) t(R.string.sub_only_detail)
+                        else t(R.string.unavailable_detail),
                         color = Muted, fontSize = 16.sp,
                     )
                 }
@@ -226,7 +228,7 @@ fun VodPlayerScreen(
             if (alpha > 0f) {
                 PlayerControls(
                     channel = "$channelName · ${player.video.title}" + if (chapters.size > 1) " · ${chapters[chapterIndex].title}" else "",
-                    status = if (paused && status == VodStatus.Playing) "En pausa" else vodStatusLabel(status),
+                    status = if (paused && status == VodStatus.Playing) t(R.string.paused) else vodStatusLabel(status),
                     behindLiveSec = null,
                     controls = controls,
                     gapAfter = 3,
@@ -323,11 +325,11 @@ private const val SCRUB_COMMIT_MS = 900L
 
 private fun vodStatusLabel(s: VodStatus): String? = when (s) {
     VodStatus.Playing -> null
-    VodStatus.Loading -> "Conectando…"
-    VodStatus.Buffering -> "Cargando…"
-    VodStatus.Ended -> "Fin del video"
+    VodStatus.Loading -> t(R.string.connecting)
+    VodStatus.Buffering -> t(R.string.loading)
+    VodStatus.Ended -> t(R.string.video_ended)
     is VodStatus.Unavailable -> null
-    is VodStatus.Error -> "Error de reproducción · reintentando"
+    is VodStatus.Error -> t(R.string.playback_error)
 }
 
 private val MutedMark = Color(0xFFD9822B)

@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,7 +48,7 @@ fun LoginScreen(vm: LoginViewModel) {
             .background(Bg)
             .padding(horizontal = 48.dp, vertical = 27.dp), // overscan-safe
     ) {
-        Caps("Directo", Ink, 22.sp, Modifier.align(Alignment.TopStart))
+        Caps(t(R.string.login_tagline), Ink, 22.sp, Modifier.align(Alignment.TopStart))
         Box(Modifier.align(Alignment.BottomStart).padding(bottom = 32.dp)) {
             when (val s = state) {
                 LoginState.Loading, LoginState.Done -> LoginSkeleton()
@@ -67,13 +69,14 @@ private fun CodePanel(s: LoginState.Code) {
     }
     Row(verticalAlignment = Alignment.Bottom) {
         Column {
-            Caps("Inicia sesión con Twitch", Ink, 40.sp)
+            Caps(t(R.string.login_title), Ink, 40.sp)
             Spacer(Modifier.height(6.dp))
             Text(
                 buildAnnotatedString {
-                    append("Abre ")
+                    val parts = t(R.string.login_open, "\u0000").split('\u0000')
+                    append(parts[0])
                     withStyle(SpanStyle(color = Ink, fontWeight = FontWeight.Bold)) { append("twitch.tv/activate") }
-                    append(" en tu teléfono o computadora e introduce el código.")
+                    append(parts.getOrElse(1) { "" })
                 },
                 color = Muted, fontSize = 18.sp,
             )
@@ -82,7 +85,7 @@ private fun CodePanel(s: LoginState.Code) {
                 Column(
                     Modifier.background(Panel).padding(horizontal = 28.dp, vertical = 16.dp),
                 ) {
-                    Caps("Código", Muted, 14.sp)
+                    Caps(t(R.string.login_code), Muted, 14.sp)
                     Text(
                         s.userCode.chunked(4).joinToString(" "),
                         color = Ink, fontSize = 72.sp, fontWeight = FontWeight.Bold,
@@ -93,7 +96,7 @@ private fun CodePanel(s: LoginState.Code) {
                     Modifier.fillMaxHeight().background(PanelRaised).padding(horizontal = 24.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Caps("Caduca", Muted, 14.sp)
+                    Caps(t(R.string.login_expires), Muted, 14.sp)
                     Text(
                         "%d:%02d".format(secondsLeft / 60, secondsLeft % 60),
                         color = Ink, fontSize = 40.sp, fontFamily = Display,
@@ -101,13 +104,13 @@ private fun CodePanel(s: LoginState.Code) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Text("Esta pantalla avanza sola cuando lo apruebes.", color = Muted, fontSize = 15.sp)
+            Text(t(R.string.login_auto_advance), color = Muted, fontSize = 15.sp)
         }
         Spacer(Modifier.width(48.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             QrCode(s.verificationUri, Modifier.width(220.dp))
             Spacer(Modifier.height(10.dp))
-            Caps("O escanea", Muted, 14.sp)
+            Caps(t(R.string.login_or_scan), Muted, 14.sp)
         }
     }
 }
@@ -117,7 +120,7 @@ private fun LoginError(message: String, onRetry: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column {
-        Caps("No se pudo obtener un código de Twitch", Ink, 32.sp)
+        Caps(t(R.string.login_failed), Ink, 32.sp)
         Spacer(Modifier.height(6.dp))
         Text(message, color = Muted, fontSize = 16.sp)
         Spacer(Modifier.height(24.dp))
@@ -129,6 +132,6 @@ private fun LoginError(message: String, onRetry: () -> Unit) {
                 containerColor = Panel, contentColor = Ink,
                 focusedContainerColor = Focus, focusedContentColor = Bg,
             ),
-        ) { Caps("Reintentar", Color.Unspecified, 16.sp) }
+        ) { Caps(t(R.string.retry), Color.Unspecified, 16.sp) }
     }
 }

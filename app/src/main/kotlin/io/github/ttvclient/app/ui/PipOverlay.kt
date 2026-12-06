@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,7 +40,7 @@ internal fun PipWindow(login: String, preview: FocusPreview, modifier: Modifier 
     val shape = RoundedCornerShape(6.dp)
     Box(modifier.clip(shape).background(Color.Black).border(BorderStroke(2.dp, Color(0x66F2F2EE)), shape)) {
         if (preview.channel == login) PreviewSurface(preview.player)
-        if (!preview.showing) Text("Cargando…", Modifier.align(Alignment.Center), color = Muted, fontSize = 14.sp)
+        if (!preview.showing) Text(t(R.string.loading), Modifier.align(Alignment.Center), color = Muted, fontSize = 14.sp)
         Text(
             login,
             Modifier.align(Alignment.BottomStart).padding(6.dp).background(Color(0xB3000000), RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
@@ -50,10 +52,10 @@ internal fun PipWindow(login: String, preview: FocusPreview, modifier: Modifier 
 @Composable
 internal fun PipPicker(channels: List<LiveChannel>?, index: Int, modifier: Modifier = Modifier) {
     Column(modifier.width(440.dp).background(Color(0xF0202024), RoundedCornerShape(8.dp)).padding(vertical = 12.dp)) {
-        Caps("Segundo canal", Muted, 14.sp, Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+        Caps(t(R.string.second_channel), Muted, 14.sp, Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
         when {
-            channels == null -> Text("Buscando canales en vivo…", Modifier.padding(18.dp), color = Muted, fontSize = 16.sp)
-            channels.isEmpty() -> Text("No se encontraron canales en vivo.", Modifier.padding(18.dp), color = Muted, fontSize = 16.sp)
+            channels == null -> Text(t(R.string.pip_searching), Modifier.padding(18.dp), color = Muted, fontSize = 16.sp)
+            channels.isEmpty() -> Text(t(R.string.pip_none), Modifier.padding(18.dp), color = Muted, fontSize = 16.sp)
             else -> {
                 val first = (index - VISIBLE / 2).coerceIn(0, (channels.size - VISIBLE).coerceAtLeast(0))
                 channels.drop(first).take(VISIBLE).forEachIndexed { i, c ->
@@ -71,7 +73,7 @@ internal fun PipPicker(channels: List<LiveChannel>?, index: Int, modifier: Modif
                 }
             }
         }
-        Text("OK elige · Atrás cancela", Modifier.padding(horizontal = 18.dp, vertical = 6.dp), color = Muted, fontSize = 13.sp)
+        Text(t(R.string.pip_hint), Modifier.padding(horizontal = 18.dp, vertical = 6.dp), color = Muted, fontSize = 13.sp)
     }
 }
 

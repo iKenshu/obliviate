@@ -1,5 +1,8 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
+import io.github.ttvclient.app.tp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -104,14 +107,14 @@ fun ChannelScreen(
                 }
                 error != null -> item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("No se pudieron cargar los videos: $error", color = Signal, fontSize = 16.sp)
+                        Text(t(R.string.videos_load_failed, error), color = Signal, fontSize = 16.sp)
                         Spacer(Modifier.width(16.dp))
-                        PlainButton("Reintentar", { vm.retry() }, Modifier.focusRequester(fallbackFocus))
+                        PlainButton(t(R.string.retry), { vm.retry() }, Modifier.focusRequester(fallbackFocus))
                     }
                 }
                 ui.videos.isEmpty() -> item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        "Este canal no tiene videos guardados.",
+                        t(R.string.no_videos),
                         color = Muted, fontSize = 16.sp,
                         modifier = Modifier.padding(top = 48.dp),
                     )
@@ -140,7 +143,7 @@ private fun ChannelHeader(channel: ChannelRef, live: LiveChannel?, count: Int?) 
                 Caps(channel.displayName, Ink, 30.sp)
                 if (live != null) {
                     Spacer(Modifier.width(14.dp))
-                    LiveTag("En vivo")
+                    LiveTag(t(R.string.live))
                 }
             }
             Text(
@@ -170,9 +173,9 @@ private fun LiveBanner(live: LiveChannel, modifier: Modifier, onClick: () -> Uni
             )
             Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LiveTag("En vivo")
+                    LiveTag(t(R.string.live))
                     Spacer(Modifier.width(10.dp))
-                    Caps("Ver ahora", Ink, 18.sp)
+                    Caps(t(R.string.watch_now), Ink, 18.sp)
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(live.title, color = Ink, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -204,7 +207,7 @@ private fun VideoCard(v: Video, watched: Float, modifier: Modifier, onClick: () 
         }
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text(
-                v.title.ifBlank { "Sin título" },
+                v.title.ifBlank { t(R.string.untitled) },
                 color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
@@ -239,8 +242,8 @@ private fun PlainButton(label: String, onClick: () -> Unit, modifier: Modifier =
 }
 
 private fun typeLabel(type: String): String? = when (type) {
-    "highlight" -> "Destacado"
-    "upload" -> "Subido"
+    "highlight" -> t(R.string.video_type_highlight)
+    "upload" -> t(R.string.video_type_upload)
     else -> null
 }
 
@@ -248,26 +251,25 @@ internal fun duration(sec: Int): String =
     if (sec >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60)
     else String.format(Locale.ROOT, "%d:%02d", sec / 60, sec % 60)
 
-private fun videoCount(n: Int) = if (n == 1) "1 video" else "$n videos"
+private fun videoCount(n: Int) = tp(R.plurals.videos_count, n)
 
 private fun views(n: Int): String = when {
-    n >= 1_000_000 -> String.format(Locale("es"), "%.1f M vistas", n / 1_000_000f)
-    n >= 1_000 -> String.format(Locale("es"), "%.1f mil vistas", n / 1000f)
-    n == 1 -> "1 vista"
-    else -> "$n vistas"
+    n >= 1_000_000 -> t(R.string.views_millions, n / 1_000_000f)
+    n >= 1_000 -> t(R.string.views_thousands, n / 1000f)
+    else -> tp(R.plurals.views_count, n)
 }
 
 private fun ago(iso: String): String {
-    val t = runCatching {
+    val created = runCatching {
         SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.parse(iso)?.time
     }.getOrNull() ?: return ""
-    val h = (System.currentTimeMillis() - t) / 3_600_000
+    val h = (System.currentTimeMillis() - created) / 3_600_000
     val d = h / 24
     return when {
-        h < 1 -> "hace un momento"
-        h < 24 -> if (h == 1L) "hace 1 hora" else "hace $h horas"
-        d < 30 -> if (d == 1L) "ayer" else "hace $d días"
-        d < 365 -> if (d / 30 == 1L) "hace 1 mes" else "hace ${d / 30} meses"
-        else -> if (d / 365 == 1L) "hace 1 año" else "hace ${d / 365} años"
+        h < 1 -> t(R.string.ago_now)
+        h < 24 -> tp(R.plurals.ago_hours, h.toInt())
+        d < 30 -> if (d == 1L) t(R.string.ago_yesterday) else tp(R.plurals.ago_days, d.toInt())
+        d < 365 -> tp(R.plurals.ago_months, (d / 30).toInt())
+        else -> tp(R.plurals.ago_years, (d / 365).toInt())
     }
 }

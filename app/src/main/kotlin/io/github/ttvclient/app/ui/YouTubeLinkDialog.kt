@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -35,8 +37,8 @@ internal fun YouTubeLinkDialog(initial: String, onDismiss: () -> Unit, onLink: (
             runCatching { field.requestFocus() }
         }
         Column(Modifier.width(520.dp).background(Panel, RoundedCornerShape(8.dp)).padding(24.dp)) {
-            Text("Canal de YouTube", color = Ink, fontSize = 22.sp)
-            Text("Su chat en vivo aparecerá junto al de este canal.", color = Muted, fontSize = 15.sp)
+            Text(t(R.string.youtube_channel), color = Ink, fontSize = 22.sp)
+            Text(t(R.string.youtube_channel_detail), color = Muted, fontSize = 15.sp)
             Spacer(Modifier.height(16.dp))
             SearchField(
                 value, { value = it }, Modifier.fillMaxWidth().focusRequester(field),

@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.t
+import io.github.ttvclient.app.AppText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,7 +46,7 @@ internal fun LiveTag(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun Caps(text: String, color: Color, size: TextUnit, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(Locale("es")),
+        text.uppercase(AppText.locale),
         modifier,
         color = color,
         fontSize = size,

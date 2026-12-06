@@ -1,5 +1,8 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.AppText
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.TransformOrigin
@@ -60,7 +63,7 @@ internal fun PollCard(poll: Poll, scale: Float, modifier: Modifier = Modifier) {
     val total = poll.totalVotes
     val top = poll.choices.maxOfOrNull { it.votes } ?: 0
     Column(modifier.fillMaxWidth().background(PanelRaised, CardShape).padding(horizontal = 10.dp, vertical = 8.dp)) {
-        CardHeader("Encuesta", if (poll.finished) "Terminó" else left?.let { clock(it) }.orEmpty(), scale)
+        CardHeader(t(R.string.card_poll), if (poll.finished) t(R.string.ended) else left?.let { clock(it) }.orEmpty(), scale)
         Text(poll.title, color = Ink, fontSize = 14.sp * scale, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
         poll.choices.take(5).forEach { c ->
@@ -68,7 +71,7 @@ internal fun PollCard(poll: Poll, scale: Float, modifier: Modifier = Modifier) {
             Option(c.title, "${(share * 100).toInt()}%", share, leading = poll.finished && c.votes == top && top > 0, scale)
         }
         Text(
-            "${viewers(total.toInt())} votos", Modifier.padding(top = 2.dp),
+            t(R.string.card_votes, viewers(total.toInt())), Modifier.padding(top = 2.dp),
             color = Muted, fontSize = 12.sp * scale,
         )
     }
@@ -79,13 +82,13 @@ internal fun PredictionCard(p: Prediction, scale: Float, modifier: Modifier = Mo
     val left = secondsLeft(p.locksAtMs, p.status == PredictionStatus.ACTIVE)
     val total = p.totalPoints
     val status = when (p.status) {
-        PredictionStatus.ACTIVE -> left?.let { "Abierta · ${clock(it)}" } ?: "Abierta"
-        PredictionStatus.LOCKED -> "Cerrada"
-        PredictionStatus.RESOLVED -> "Resultado"
+        PredictionStatus.ACTIVE -> left?.let { t(R.string.card_open_clock, clock(it)) } ?: t(R.string.card_open)
+        PredictionStatus.LOCKED -> t(R.string.card_locked)
+        PredictionStatus.RESOLVED -> t(R.string.card_result)
         PredictionStatus.CANCELED -> ""
     }
     Column(modifier.fillMaxWidth().background(PanelRaised, CardShape).padding(horizontal = 10.dp, vertical = 8.dp)) {
-        CardHeader("Predicción", status, scale)
+        CardHeader(t(R.string.card_prediction), status, scale)
         Text(p.title, color = Ink, fontSize = 14.sp * scale, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
         p.outcomes.take(5).forEach { o ->
@@ -118,11 +121,11 @@ internal fun TrainCard(t: HypeTrain, scale: Float, modifier: Modifier = Modifier
     Column(modifier.fillMaxWidth().background(PanelRaised, CardShape).padding(horizontal = 10.dp, vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Nivel ${t.level}", Modifier.graphicsLayer { scaleX = bump.value; scaleY = bump.value; transformOrigin = TransformOrigin(0f, 0.5f) },
+                AppText.string(R.string.card_level, t.level), Modifier.graphicsLayer { scaleX = bump.value; scaleY = bump.value; transformOrigin = TransformOrigin(0f, 0.5f) },
                 color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp * scale,
             )
-            Caps(when { t.golden -> "Tren dorado"; t.kind == TrainKind.TREASURE -> "Tren del tesoro"; else -> "Tren de hype" }, Muted, 11.sp * scale, Modifier.weight(1f).padding(start = 8.dp))
-            if (t.ended) Text("Terminó", color = Muted, fontSize = 12.sp * scale)
+            Caps(when { t.golden -> AppText.string(R.string.train_golden); t.kind == TrainKind.TREASURE -> AppText.string(R.string.train_treasure); else -> AppText.string(R.string.train_hype) }, Muted, 11.sp * scale, Modifier.weight(1f).padding(start = 8.dp))
+            if (t.ended) Text(AppText.string(R.string.ended), color = Muted, fontSize = 12.sp * scale)
             else left?.let { Text(clock(it), color = if (it < 60) Signal else Ink, fontSize = 13.sp * scale, fontWeight = FontWeight.SemiBold) }
         }
         Spacer(Modifier.height(3.dp))

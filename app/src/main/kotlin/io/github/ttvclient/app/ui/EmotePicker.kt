@@ -1,5 +1,7 @@
 package io.github.ttvclient.app.ui
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +44,7 @@ internal fun EmoteStrip(emotes: List<Emote>, index: Int, budget: AnimationBudget
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            focused?.let { "${it.code} · ${index + 1}/${emotes.size}" } ?: "Sin emotes en este canal",
+            focused?.let { "${it.code} · ${index + 1}/${emotes.size}" } ?: t(R.string.emotes_none),
             color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         LazyRow(Modifier.fillMaxWidth(), state = state, horizontalArrangement = Arrangement.spacedBy(2.dp)) {

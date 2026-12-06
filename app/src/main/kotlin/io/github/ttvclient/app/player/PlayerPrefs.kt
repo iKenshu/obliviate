@@ -1,19 +1,26 @@
 package io.github.ttvclient.app.player
 
+import io.github.ttvclient.app.R
+import io.github.ttvclient.app.t
 import android.content.Context
+import androidx.annotation.StringRes
 
 data class Quality(val height: Int, val fps: Int) {
     val label: String get() = "${height}p" + if (fps >= 50) "$fps" else ""
 }
 
-enum class ChatSize(val label: String, val widthDp: Int) {
-    HIDDEN("Oculto", 0), OVERLAY("Superpuesto", 288), NARROW("Estrecho", 240), NORMAL("Normal", 288), WIDE("Ancho", 384);
+enum class ChatSize(@StringRes private val labelRes: Int, val widthDp: Int) {
+    HIDDEN(R.string.chat_size_hidden, 0), OVERLAY(R.string.chat_size_overlay, 288), NARROW(R.string.chat_size_narrow, 240),
+    NORMAL(R.string.chat_size_normal, 288), WIDE(R.string.chat_size_wide, 384);
 
+    val label: String get() = t(labelRes)
     val isSide: Boolean get() = this != HIDDEN && this != OVERLAY
 }
 
-enum class ChatText(val label: String, val scale: Float) {
-    SMALL("Pequeño", 0.85f), NORMAL("Normal", 1f), LARGE("Grande", 1.2f),
+enum class ChatText(@StringRes private val labelRes: Int, val scale: Float) {
+    SMALL(R.string.text_small, 0.85f), NORMAL(R.string.text_normal, 1f), LARGE(R.string.text_large, 1.2f);
+
+    val label: String get() = t(labelRes)
 }
 
 class PlayerPrefs(context: Context) {

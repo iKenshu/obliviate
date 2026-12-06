@@ -1,45 +1,38 @@
-# ttv-client
+<h1 align="center">Obliviate</h1>
 
-Cliente de Twitch de terceros para **Android TV**, hecho con Kotlin y Compose for TV y pensado para el control remoto (D-pad). Abres la app, ves quién está en vivo, pulsas OK y ves el directo con baja latencia y el chat con emotes de terceros al lado. Interfaz en español.
+<p align="center"><b>Twitch en tu TV, sin interrupciones.</b><br>
+Abre la app, pulsa OK y mira el directo con el chat al lado. Todo desde el control remoto.</p>
 
-![Pantalla de inicio: canales seguidos en vivo](docs/screenshots/home.png)
+<p align="center"><img src="docs/screenshots/home.png" alt="Obliviate: canales seguidos en vivo" width="860"></p>
+
+<p align="center">Android TV · Kotlin · Compose for TV · Hecho para el D-pad · Interfaz en español</p>
+
+---
+
+## Por qué Obliviate
+
+- **Directos sin anuncios.** Durante la pausa publicitaria, la app reproduce el directo del canal en lugar del anuncio, así que el video sigue corriendo.
+- **Baja latencia.** Estás a un par de segundos del streamer, así que el chat y el directo van a la vez.
+- **Un chat completo, no un visor.** Emotes de Twitch, 7TV, BTTV y FFZ, y todos sus badges. Escribe con el control o dictando por voz, y mezcla el chat de YouTube si el canal también emite allí.
+- **Pensado para el sofá.** Texto legible a 10 pies, foco visible en todo y navegación solo con el D-pad. Sin ratón, sin teclado.
+- **Ligera.** Está pensada para que el reproductor y el chat no se arrastren en un TV modesto.
+
+## Qué puedes hacer
+
+- **Inicio:** tus canales seguidos en vivo, "Populares en Twitch" debajo y los canales sin conexión en una barra lateral.
+- **Avisos:** una tarjeta discreta cuando un canal que sigues empieza directo mientras usas la app.
+- **Búsqueda** de canales con el D-pad.
+- **Directos** con chat en vivo: enlaces con vista previa, GIFs en línea y resaltado de subs, regalos, raids, primer mensaje y Shared Chat.
+- **VODs** con el chat reproducido en sincronía, capítulos y línea de tiempo enfocable.
+- **Inicio de sesión** con código y QR desde tu móvil, sin escribir contraseñas en el TV. El video funciona sin cuenta; con cuenta aparecen tus seguidos y puedes escribir en el chat.
 
 > **Aviso:** proyecto independiente, sin relación con Twitch Interactive, Inc. "Twitch" es marca de su titular. La app omite anuncios cosidos usando una playlist de respaldo, lo que puede ir contra los términos de servicio de Twitch: úsala bajo tu responsabilidad.
 
-## Características
+---
 
-- **Inicio (Siguiendo):** canales seguidos en vivo, "Populares en Twitch" debajo y una barra lateral con los canales sin conexión. Tema «Transmisión»: ciruela con magenta reservado para EN VIVO.
-- **Búsqueda de canales** navegable con el D-pad.
-- **Inicio de sesión** con código de dispositivo (código + QR, se aprueba en twitch.tv/activate). El video funciona sin cuenta; con cuenta se añade la lista de seguidos.
-- **Reproductor en vivo** (Media3) con latencia objetivo de 5 s y anuncios cosidos reemplazados por video en vivo de una playlist de respaldo.
-- **Chat de solo lectura** (IRC anónimo) con:
-  - emotes de Twitch, 7TV, BTTV y FFZ;
-  - badges de Twitch, FFZ, BTTV y 7TV;
-  - historial reciente al abrir el canal;
-  - enlaces con vista previa, GIFs en línea y resaltado de subs, regalos, raids y primer mensaje.
-- **Página de canal y VODs** con chat reproducido en sincronía y línea de tiempo enfocable.
+## Para desarrolladores
 
-## Inicio rápido
-
-Requisitos: JDK reciente, Android SDK 35 y un TV (o emulador) con Android TV accesible por `adb`.
-
-1. Registra una aplicación en la [consola de Twitch](https://dev.twitch.tv/console) (Device Code Grant) y copia su client id. El id no va en git.
-2. Crea tu configuración local:
-
-   ```bash
-   cp local.properties.example local.properties
-   # edita local.properties: sdk.dir y twitch.clientId
-   ```
-
-   También puedes definir la variable de entorno `TWITCH_CLIENT_ID`.
-3. Instala en el TV:
-
-   ```bash
-   adb connect <ip-del-tv>:5555
-   ./gradlew :app:installDebug
-   ```
-
-## Pruebas
+### Pruebas
 
 ```bash
 ./gradlew :chat:test :emotes:test :stream:test :api:test    # offline, corren en el JVM en segundos
@@ -48,7 +41,7 @@ Requisitos: JDK reciente, Android SDK 35 y un TV (o emulador) con Android TV acc
 
 `-Pchannel=<login>` elige el canal en vivo para las pruebas de `:stream` (por defecto `ohnepixel`).
 
-## Estructura
+### Estructura
 
 | Módulo | Tipo | Contenido |
 |---|---|---|
@@ -60,18 +53,18 @@ Requisitos: JDK reciente, Android SDK 35 y un TV (o emulador) con Android TV acc
 
 `chat`, `emotes`, `stream` y `api` no dependen de Android. Más contexto de producto en [PRODUCT.md](PRODUCT.md); convenciones de trabajo en [CLAUDE.md](CLAUDE.md).
 
-## Rendimiento
+### Rendimiento
 
 Reglas aplicadas, cómo medir en un TV real con `scripts/perf.sh` y los resultados verificados están en [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
-## Limitaciones conocidas
+### Limitaciones conocidas
 
 - Latencia: las listas de Twitch no traen `EXT-X-SERVER-CONTROL` y ExoPlayer ignora `#EXT-X-TWITCH-PREFETCH`; la baja latencia real (~2 s) necesitaría soportar esos segmentos.
 - Los mensajes que llegan antes de cargar los emotes del canal no se vuelven a tokenizar (afecta también al historial reciente).
 - Los badges de 7TV aparecen desde el segundo mensaje de cada usuario (se consultan por usuario).
 - Sin WebSocket de 7TV (EventAPI): los cambios de emotes en vivo no se reflejan hasta reabrir el canal.
 - Los modificadores de efecto de FFZ (`ffzHyper`, `ffzSpin`…) se ignoran.
-- Sin escritura en chat ni selector de calidad.
+- Sin selector de calidad.
 - Las tarjetas del inicio no muestran el avatar del canal.
 - WebP animado en Android 7–8 (API 24–27) se muestra estático.
 

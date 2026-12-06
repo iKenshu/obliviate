@@ -251,8 +251,8 @@ class MainActivity : ComponentActivity() {
                 }
                 banner?.let {
                     val playing = dest is Dest.Player || dest is Dest.Vod
-                    // Over video it sits one row down, clear of the "Anuncio omitido" pill.
-                    LiveBanner(it, playing, BANNER_MS, Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = if (playing) 72.dp else 27.dp))
+                    // Top-right, over the chat while playing (thumbnail-free there).
+                    LiveBanner(it, playing, playing, BANNER_MS, Modifier.align(Alignment.TopEnd).padding(end = 48.dp, top = 27.dp))
                 }
               }
             }

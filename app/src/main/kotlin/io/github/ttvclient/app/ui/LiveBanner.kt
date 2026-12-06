@@ -38,7 +38,7 @@ import io.github.ttvclient.api.LiveChannel
 
 /** A quiet corner notice: it must not cover the chat or read as an alarm over what is playing. */
 @Composable
-fun LiveBanner(channel: LiveChannel, actionable: Boolean, durationMs: Long, modifier: Modifier = Modifier) {
+fun LiveBanner(channel: LiveChannel, actionable: Boolean, compact: Boolean, durationMs: Long, modifier: Modifier = Modifier) {
     val appear = remember(channel) { Animatable(0f) }
     val left = remember(channel) { Animatable(1f) }
     LaunchedEffect(channel) { appear.animateTo(1f, tween(250)) }
@@ -57,12 +57,12 @@ fun LiveBanner(channel: LiveChannel, actionable: Boolean, durationMs: Long, modi
             .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
+        if (!compact) AsyncImage(
             channel.thumbnail(256, 144), null,
             Modifier.size(80.dp, 45.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black),
             contentScale = ContentScale.Crop,
         )
-        Column(Modifier.padding(start = 12.dp).widthIn(max = 240.dp)) {
+        Column(Modifier.padding(start = if (compact) 4.dp else 12.dp).widthIn(max = 240.dp)) {
             Text(
                 channel.displayName, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,

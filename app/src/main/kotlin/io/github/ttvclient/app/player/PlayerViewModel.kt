@@ -1,6 +1,7 @@
 package io.github.ttvclient.app.player
 
 import android.content.Context
+import io.github.ttvclient.app.AppSettings
 import androidx.annotation.OptIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -79,7 +80,7 @@ class PlayerViewModel(
     maxHeight: Int?,
 ) : ViewModel() {
 
-    private val streams = TwitchStreamClient(http)
+    private val streams = TwitchStreamClient(http, codecs = twitchCodecs(AppSettings(context)))
 
     private val videoHttp = http.newBuilder().cache(null).build()
 
@@ -141,6 +142,7 @@ class PlayerViewModel(
     val options = PlayerOptions(context, player)
     val qualities: StateFlow<List<Quality>> get() = options.qualities
     val quality: StateFlow<Quality?> get() = options.quality
+    val sourceQuality: StateFlow<Quality?> get() = options.source
     val chatSize: StateFlow<ChatSize> get() = options.chatSize
     val chatText: StateFlow<ChatText> get() = options.chatText
     fun setQuality(q: Quality?) = options.setQuality(q)

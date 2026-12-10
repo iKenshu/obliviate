@@ -2,6 +2,9 @@ package io.github.ttvclient.app.channel
 
 import io.github.ttvclient.app.R
 import io.github.ttvclient.app.t
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.ttvclient.api.HelixClient
@@ -28,6 +31,8 @@ data class ChannelUi(
     val loading: Boolean = true,
     val videos: List<Video> = emptyList(),
     val live: LiveChannel? = null,
+    /** Null when they couldn't be loaded. */
+    val clips: List<Video>? = emptyList(),
     val error: String? = null,
 )
 
@@ -40,6 +45,7 @@ class ChannelViewModel(private val helix: HelixClient) : ViewModel() {
         private set
 
     var lastFocused: String? = null
+    var showClips by mutableStateOf(false)
 
     private var job: Job? = null
 
@@ -47,6 +53,7 @@ class ChannelViewModel(private val helix: HelixClient) : ViewModel() {
         if (ref.userId == channel?.userId && _ui.value.error == null) return
         channel = ref
         lastFocused = null
+        showClips = false
         load(ref)
     }
 
@@ -57,12 +64,12 @@ class ChannelViewModel(private val helix: HelixClient) : ViewModel() {
         _ui.value = ChannelUi()
         job = viewModelScope.launch {
             try {
-                val (videos, live) = coroutineScope {
+                _ui.value = coroutineScope {
                     val v = async { helix.videos(ref.userId) }
                     val l = async { runCatching { helix.liveStream(ref.userId) }.getOrNull() }
-                    v.await() to l.await()
+                    val c = async { runCatching { helix.clips(ref.userId) }.getOrNull() }
+                    ChannelUi(loading = false, videos = v.await(), live = l.await(), clips = c.await())
                 }
-                _ui.value = ChannelUi(loading = false, videos = videos, live = live)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SignedOutException) {

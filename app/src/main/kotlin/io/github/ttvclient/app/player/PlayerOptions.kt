@@ -21,6 +21,10 @@ class PlayerOptions(context: Context, private val player: ExoPlayer) {
     private val _qualities = MutableStateFlow<List<Quality>>(emptyList())
     val qualities: StateFlow<List<Quality>> = _qualities.asStateFlow()
 
+    /** The streamer's own rendition: the tallest in the playlist, playable here or not. */
+    private val _source = MutableStateFlow<Quality?>(null)
+    val source: StateFlow<Quality?> = _source.asStateFlow()
+
     private val _quality = MutableStateFlow(prefs.quality)
     val quality: StateFlow<Quality?> = _quality.asStateFlow()
 
@@ -53,6 +57,7 @@ class PlayerOptions(context: Context, private val player: ExoPlayer) {
 
     fun onTracksChanged(tracks: Tracks) {
         val group = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO } ?: return
+        _source.value = (0 until group.length).map { group.getTrackFormat(it).quality() }.maxWithOrNull(compareBy({ it.height }, { it.fps }))
         val list = (0 until group.length)
             .filter { group.isTrackSupported(it) }
             .map { group.getTrackFormat(it).quality() }

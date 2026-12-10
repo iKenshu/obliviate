@@ -40,11 +40,13 @@ import io.github.ttvclient.app.Language
 import io.github.ttvclient.app.tp
 import io.github.ttvclient.app.BuildConfig
 import io.github.ttvclient.app.player.VodProgress
+import io.github.ttvclient.app.player.hardwareCodecs
 
 @Composable
 fun SettingsScreen(settings: AppSettings, progress: VodProgress) {
     var showResume by remember { mutableStateOf(settings.showResume) }
     var language by remember { mutableStateOf(settings.language) }
+    var highQuality by remember { mutableStateOf(settings.highQuality) }
     var saved by remember { mutableIntStateOf(progress.count()) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -67,6 +69,14 @@ fun SettingsScreen(settings: AppSettings, progress: VodProgress) {
                 language = Language.entries[(language.ordinal + 1) % Language.entries.size]
                 settings.language = language
                 AppText.use(language)
+            }
+            if (hardwareCodecs.isNotEmpty()) SettingRow(
+                title = t(R.string.settings_high_quality),
+                detail = t(R.string.settings_high_quality_detail),
+                value = if (highQuality) t(R.string.yes) else t(R.string.no),
+            ) {
+                highQuality = !highQuality
+                settings.highQuality = highQuality
             }
         }
         Spacer(Modifier.height(28.dp))

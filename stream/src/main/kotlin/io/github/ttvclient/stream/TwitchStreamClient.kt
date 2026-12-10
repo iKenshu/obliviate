@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -40,7 +41,22 @@ class TwitchStreamClient(
     private val http: OkHttpClient,
     /** Twitch's public web client ID, which every anonymous third-party player uses. */
     private val clientId: String = WEB_CLIENT_ID,
+    /** What usher may send. Above 1080p Twitch only serves HEVC/AV1, so ask for those just when the device decodes them. */
+    private val codecs: String = "avc1",
 ) {
+
+    /** Signed MP4 URL of a clip's best rendition. */
+    suspend fun resolveClip(slug: String): String = withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            put("query", "query(\$slug: ID!) { clip(slug: \$slug) { playbackAccessToken(params: {platform: \"web\", " +
+                "playerBackend: \"mediaplayer\", playerType: \"site\"}) { signature value } videoQualities { quality sourceURL } } }")
+            putJsonObject("variables") { put("slug", slug) }
+        }.toString()
+        http.newCall(Request.Builder().url(GQL_URL).header("Client-ID", clientId).post(body.toRequestBody(JSON)).build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("GQL HTTP ${r.code}")
+            parseClipUrl(r.body?.string().orEmpty()) ?: throw IOException("clip $slug is not available")
+        }
+    }
 
     /**
      * [playerType] and [platform] pick which player Twitch thinks is asking. "site"/"web" is the
@@ -132,7 +148,7 @@ class TwitchStreamClient(
             .addQueryParameter("allow_audio_only", "true")
             .addQueryParameter("player_backend", "mediaplayer")
             .addQueryParameter("playlist_include_framerate", "true")
-            .addQueryParameter("supported_codecs", "avc1")
+            .addQueryParameter("supported_codecs", codecs)
             .addQueryParameter("p", Random.nextInt(0, 1_000_000).toString())
             .build()
             .toString()
@@ -154,8 +170,7 @@ class TwitchStreamClient(
             .addQueryParameter("fast_bread", lowLatency.toString())
             .addQueryParameter("player_backend", "mediaplayer")
             .addQueryParameter("playlist_include_framerate", "true")
-            // Cheap TV SoCs decode H.264 in hardware everywhere; HEVC/AV1 support is spotty.
-            .addQueryParameter("supported_codecs", "avc1")
+            .addQueryParameter("supported_codecs", codecs)
             .addQueryParameter("p", Random.nextInt(0, 1_000_000).toString())
             .build()
             .toString()
@@ -176,6 +191,20 @@ class TwitchStreamClient(
     }
 
     companion object {
+        internal fun parseClipUrl(response: String): String? {
+            val clip = ((json.parseToJsonElement(response) as? JsonObject)?.get("data") as? JsonObject)?.get("clip") as? JsonObject ?: return null
+            val token = clip["playbackAccessToken"] as? JsonObject ?: return null
+            val best = (clip["videoQualities"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+                .filterIsInstance<JsonObject>()
+                .maxByOrNull { it["quality"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0 }
+            val url = best?.get("sourceURL")?.jsonPrimitive?.contentOrNull?.toHttpUrlOrNull() ?: return null
+            return url.newBuilder()
+                .addQueryParameter("sig", token["signature"]?.jsonPrimitive?.contentOrNull ?: return null)
+                .addQueryParameter("token", token["value"]?.jsonPrimitive?.contentOrNull ?: return null)
+                .build()
+                .toString()
+        }
+
         const val WEB_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"
         private const val GQL_URL = "https://gql.twitch.tv/gql"
         private const val USHER_URL = "https://usher.ttvnw.net/api/channel/hls"

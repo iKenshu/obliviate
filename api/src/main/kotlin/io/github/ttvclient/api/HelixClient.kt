@@ -143,6 +143,26 @@ class HelixClient(
         }
     }
 
+    /** The channel's most viewed clips of all time, as [Video]s of type "clip" ([Video.id] is the slug). */
+    suspend fun clips(userId: String, max: Int = 60): List<Video> = session.authorized { account ->
+        val url = "$baseUrl/clips".toHttpUrl().newBuilder()
+            .addQueryParameter("broadcaster_id", userId)
+            .addQueryParameter("first", max.coerceIn(1, 100).toString())
+            .build()
+        get(account, url.toString()).objects("data").map { c ->
+            Video(
+                id = c.req("id"),
+                userId = c.req("broadcaster_id"),
+                title = c.str("title").orEmpty(),
+                type = "clip",
+                createdAt = c.str("created_at").orEmpty(),
+                durationSec = c.str("duration")?.toDoubleOrNull()?.toInt() ?: 0,
+                viewCount = c.int("view_count") ?: 0,
+                thumbnailTemplate = c.str("thumbnail_url").orEmpty(),
+            )
+        }
+    }
+
     /** The most watched live streams on Twitch right now, most viewers first. Needs no extra scope. */
     suspend fun topStreams(max: Int = 24): List<LiveChannel> = session.authorized { account ->
         val url = "$baseUrl/streams".toHttpUrl().newBuilder().addQueryParameter("first", max.coerceIn(1, 100).toString()).build()

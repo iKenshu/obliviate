@@ -1,6 +1,7 @@
 package io.github.ttvclient.app.player
 
 import android.content.Context
+import io.github.ttvclient.app.AppSettings
 import androidx.annotation.OptIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -44,7 +45,7 @@ class VodPlayerViewModel(
     private val progress: VodProgress,
 ) : ViewModel() {
 
-    private val streams = TwitchStreamClient(http)
+    private val streams = TwitchStreamClient(http, codecs = twitchCodecs(AppSettings(context)))
     private val videoHttp = http.newBuilder().cache(null).build()
 
     val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)

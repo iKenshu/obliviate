@@ -155,6 +155,19 @@ class ApiTest {
         assertEquals("32982", requests.last { it.path!!.startsWith("/helix/streams") }.requestUrl!!.queryParameter("game_id"))
     }
 
+    @Test fun `clips map to videos with their own thumbnail and whole seconds`() = runBlocking {
+        serve(
+            validate,
+            "GET /helix/clips" to listOf(
+                ok("""{"data":[{"id":"Slug","broadcaster_id":"7","title":"T","duration":29.9,"view_count":5,"created_at":"2026-01-01T00:00:00Z","thumbnail_url":"https://c.example/t.jpg"}]}"""),
+            ),
+        )
+        val clip = helix(TwitchSession(idClient(), InMemoryTokenStore(oldAccount))).clips("7").single()
+        assertEquals("Slug" to 29, clip.id to clip.durationSec)
+        assertEquals("https://c.example/t.jpg", clip.thumbnail(320, 180))
+        assertEquals("7", requests.last().requestUrl!!.queryParameter("broadcaster_id"))
+    }
+
     @Test fun `a rejected refresh signs out`() = runBlocking {
         serve(
             "GET /oauth2/validate" to listOf(MockResponse().setResponseCode(401)),

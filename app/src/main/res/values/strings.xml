@@ -18,6 +18,17 @@
     <string name="ended">Ended</string>
     <string name="settings_title">Settings</string>
     <string name="settings_general">General</string>
+    <string name="update_title">Updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_current">You have the latest version.</string>
+    <string name="update_available">Version %1$s is available.</string>
+    <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_permission">Allow Obliviate to install apps in the settings that just opened, then press OK again.</string>
+    <string name="update_failed">Could not check for updates.</string>
+    <string name="update_cannot_install">This TV has no screen to allow installing apps, so the update cannot be installed here.</string>
+    <string name="update_check">Check</string>
+    <string name="update_install">Install</string>
+    <string name="update_install_failed">The update failed: %1$s</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_detail">Follows the TV\'s language when it is English or Spanish.</string>
     <string name="settings_continue_watching">Continue watching</string>
@@ -203,5 +214,21 @@
     <plurals name="settings_saved_count">
         <item quantity="one">%d video saved on this TV.</item>
         <item quantity="other">%d videos saved on this TV.</item>
+    </plurals>
+    <string name="settings_high_quality">High quality (HEVC/AV1)</string>
+    <string name="settings_high_quality_detail">Uses HEVC/AV1 when the channel sends it. Turn it off if the video stutters.</string>
+    <string name="quality_source">%1$s (source)</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="off">Off</string>
+    <string name="show_clips">Clips</string>
+    <string name="show_videos">Videos</string>
+    <string name="alerts_on">Alerts: on</string>
+    <string name="alerts_off">Alerts: off</string>
+    <string name="no_clips">This channel has no clips.</string>
+    <string name="clips_load_failed">Couldn\'t load the clips.</string>
+    <string name="clip_failed">Couldn\'t play this clip.</string>
+    <plurals name="minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
     </plurals>
 </resources>

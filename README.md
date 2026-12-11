@@ -25,8 +25,11 @@ Open the app, press OK and watch the stream with chat beside it. All from the re
 ## What you can do
 
 - **Home:** your followed channels that are live, "Popular on Twitch" below and offline channels in a side rail.
-- **Alerts:** a discreet card when a channel you follow goes live while you're using the app.
+- **Alerts:** a discreet card when a channel you follow goes live while you're using the app. You can silence a channel from its page.
 - **Channel search** with the D-pad.
+- **Clips** of any channel, most viewed first.
+- **Quality selector**. HEVC/AV1 renditions are requested on TVs that decode them in hardware; Twitch only serves 1440p and above to a logged-in web session, so anonymous playback tops out at 1080p.
+- **Sleep timer** that leaves the app after 15–90 minutes.
 - **Live streams** with live chat: link previews, inline GIFs and highlights for subs, gifts, raids, first messages and Shared Chat.
 - **VODs** with chat replayed in sync, chapters and a focusable timeline.
 - **Your language.** The app follows the TV's language (English or Spanish) and you can switch it in Settings.
@@ -70,7 +73,6 @@ The rules applied, how to measure on a real TV with `scripts/perf.sh` and the ve
 - 7TV badges show up from each user's second message (they are looked up per user).
 - No 7TV WebSocket (EventAPI): live emote changes don't show until the channel is reopened.
 - FFZ effect modifiers (`ffzHyper`, `ffzSpin`…) are ignored.
-- No quality selector.
 - Home cards don't show the channel avatar.
 - Animated WebP on Android 7–8 (API 24–27) is shown static.
 

@@ -79,6 +79,7 @@ fun VodPlayerScreen(
     val chatSize = if (savedChat == ChatSize.OVERLAY) ChatSize.NORMAL else savedChat
     val vodChatSizes = ChatSize.entries.filter { it != ChatSize.OVERLAY }
     val chatText by player.options.chatText.collectAsStateWithLifecycle()
+    val sleep by Sleep.timer.collectAsStateWithLifecycle()
 
     var showControls by remember { mutableStateOf(true) }
     var focused by remember { mutableIntStateOf(1) }
@@ -115,6 +116,7 @@ fun VodPlayerScreen(
         Control(ControlKind.Quality, Icons.Quality, t(R.string.quality), quality?.label ?: t(R.string.auto), listOf(t(R.string.automatic)) + qualities.map { it.label }, qualityIndex),
         Control(ControlKind.ChatSize, Icons.Chat, t(R.string.chat), chatSize.label, vodChatSizes.map { it.label }, vodChatSizes.indexOf(chatSize)),
         Control(ControlKind.ChatText, Icons.TextSize, t(R.string.chat_text), chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
+        sleepControl(sleep),
     ) + listOfNotNull(
         if (chapters.size > 1) Control(ControlKind.Chapters, Icons.Chapters, t(R.string.chapters), chapters[chapterIndex].title, chapters.map { it.title }, chapterIndex, choiceImages = chapters.map { it.boxArtUrl }) else null,
     )
@@ -122,6 +124,7 @@ fun VodPlayerScreen(
         ControlKind.Quality -> player.options.setQuality(if (choice == 0) null else qualities[choice - 1])
         ControlKind.ChatSize -> player.options.setChatSize(vodChatSizes[choice])
         ControlKind.ChatText -> player.options.setChatText(ChatText.entries[choice])
+        ControlKind.Sleep -> Sleep.choose(choice)
         ControlKind.Chapters -> player.seekTo(chapters[choice].startMs)
         else -> Unit
     }

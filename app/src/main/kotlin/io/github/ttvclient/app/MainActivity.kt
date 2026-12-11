@@ -1,6 +1,10 @@
 package io.github.ttvclient.app
 
 import android.os.Bundle
+import android.os.SystemClock
+import io.github.ttvclient.app.ui.ClipScreen
+import io.github.ttvclient.app.ui.Sleep
+import io.github.ttvclient.stream.TwitchStreamClient
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -79,6 +83,7 @@ private sealed interface Dest {
     data class Player(val channel: String, val chatOnly: Boolean = false, override val back: Dest? = null, val pip: String? = null) : Dest
     data class Channel(val ref: ChannelRef, override val back: Dest = Following) : Dest
     data class Vod(val video: Video, val channel: Channel, override val back: Dest = channel) : Dest
+    data class Clip(val video: Video, override val back: Dest) : Dest
 }
 
 class MainActivity : ComponentActivity() {
@@ -134,7 +139,7 @@ class MainActivity : ComponentActivity() {
                     val queue = kotlinx.coroutines.channels.Channel<io.github.ttvclient.api.LiveChannel>(kotlinx.coroutines.channels.Channel.UNLIMITED)
                     launch {
                         for (c in queue) {
-                            if (c.login.equals(watching, ignoreCase = true)) continue
+                            if (c.login.equals(watching, ignoreCase = true) || app.settings.isMuted(c.userId)) continue
                             banner = c
                             delay(BANNER_MS)
                             banner = null
@@ -173,13 +178,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val sleep by Sleep.timer.collectAsStateWithLifecycle()
+            LaunchedEffect(sleep) {
+                val t = sleep ?: return@LaunchedEffect
+                delay(t.endsAtMs - SystemClock.elapsedRealtime())
+                Sleep.timer.value = null
+                // Leaving the app stops playback and lets the TV go to its screensaver.
+                moveTaskToBack(true)
+            }
+
             MaterialTheme(colorScheme = darkColorScheme()) {
               Box(
                 Modifier.fillMaxSize().onPreviewKeyEvent { e ->
                     val live = banner
                     val d = dest
                     val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
-                    if (live != null && ok && (d is Dest.Player || d is Dest.Vod)) {
+                    if (live != null && ok && (d is Dest.Player || d is Dest.Vod || d is Dest.Clip)) {
                         if (e.type == KeyEventType.KeyDown) {
                             dest = Dest.Player(live.login, back = if (d is Dest.Player) d.back else d)
                             banner = null
@@ -210,7 +224,7 @@ class MainActivity : ComponentActivity() {
                             onSettings = { dest = Dest.Settings },
                         )
                     }
-                    Dest.Settings -> SettingsScreen(app.settings, app.vodProgress)
+                    Dest.Settings -> SettingsScreen(app.settings, app.vodProgress, app.updater)
                     Dest.Categories -> {
                         val vm = viewModel { CategoriesViewModel(app.helix) }
                         CategoriesScreen(vm, onOpen = { dest = Dest.CategoryDest(it) })
@@ -240,9 +254,12 @@ class MainActivity : ComponentActivity() {
                             d.ref,
                             onWatchLive = { dest = Dest.Player(d.ref.login, back = d) },
                             onOpenVideo = { dest = Dest.Vod(it, d) },
+                            onOpenClip = { dest = Dest.Clip(it, d) },
+                            settings = app.settings,
                         )
                     }
                     is Dest.Vod -> ScopedViewModels(d) { VodDestination(app, d) }
+                    is Dest.Clip -> ClipScreen(d.video, TwitchStreamClient(app.http)::resolveClip)
                     is Dest.Player -> ScopedViewModels(d) {
                         PlayerDestination(app, d, maxHeight,
                             onSwap = { to -> dest = Dest.Player(to, back = d.back, pip = d.channel) },
@@ -250,7 +267,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 banner?.let {
-                    val playing = dest is Dest.Player || dest is Dest.Vod
+                    val playing = dest is Dest.Player || dest is Dest.Vod || dest is Dest.Clip
                     // Top-right, over the chat while playing (thumbnail-free there).
                     LiveBanner(it, playing, playing, BANNER_MS, Modifier.align(Alignment.TopEnd).padding(end = 48.dp, top = 27.dp))
                 }

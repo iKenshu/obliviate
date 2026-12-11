@@ -80,6 +80,8 @@ fun PlayerScreen(
     val sharedChat by chat.sharedChat.collectAsStateWithLifecycle()
     val qualities by player.qualities.collectAsStateWithLifecycle()
     val quality by player.quality.collectAsStateWithLifecycle()
+    val source by player.sourceQuality.collectAsStateWithLifecycle()
+    val sleep by Sleep.timer.collectAsStateWithLifecycle()
     val chatSize by player.chatSize.collectAsStateWithLifecycle()
     val chatText by player.chatText.collectAsStateWithLifecycle()
     val paused by player.paused.collectAsStateWithLifecycle()
@@ -153,10 +155,11 @@ fun PlayerScreen(
     val controls = listOf(
         Control(ControlKind.PlayPause, if (paused) Icons.Play else Icons.Pause, if (paused) t(R.string.resume) else t(R.string.pause)),
         Control(ControlKind.GoLive, Icons.Live, t(R.string.go_live), enabled = behindLiveSec > 0),
-        Control(ControlKind.Quality, Icons.Quality, t(R.string.quality), quality?.label ?: t(R.string.auto), listOf(t(R.string.automatic)) + qualities.map { it.label }, qualityIndex),
+        Control(ControlKind.Quality, Icons.Quality, t(R.string.quality), quality?.label ?: t(R.string.auto), listOf(t(R.string.automatic)) + qualities.map { if (it == source) t(R.string.quality_source, it.label) else it.label }, qualityIndex),
         Control(ControlKind.ChatSize, Icons.Chat, t(R.string.chat), chatSize.label, ChatSize.entries.map { it.label }, chatSize.ordinal),
         Control(ControlKind.ChatText, Icons.TextSize, t(R.string.chat_text), chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
         Control(ControlKind.Stats, Icons.Stats, t(R.string.stats), on = showHud),
+        sleepControl(sleep),
     ) + listOfNotNull(
         if (chat.canLinkYouTube) Control(
             ControlKind.YouTube, Icons.YouTube, t(R.string.youtube_chat), youTube,
@@ -178,6 +181,7 @@ fun PlayerScreen(
         ControlKind.Quality -> player.setQuality(if (choice == 0) null else qualities[choice - 1])
         ControlKind.ChatSize -> player.setChatSize(ChatSize.entries[choice])
         ControlKind.ChatText -> player.setChatText(ChatText.entries[choice])
+        ControlKind.Sleep -> Sleep.choose(choice)
         ControlKind.YouTube -> if (choice == 0) linkingYouTube = true else chat.linkYouTube(null)
         ControlKind.SecondChannel -> if (choice == 0) pip?.onSwap() else pip?.onClose()
         else -> Unit

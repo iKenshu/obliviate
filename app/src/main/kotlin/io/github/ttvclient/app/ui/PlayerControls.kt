@@ -45,7 +45,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 
-internal enum class ControlKind { SeekBack, PlayPause, SeekForward, GoLive, Quality, ChatSize, ChatText, Stats, SecondChannel, Videos, Pin, Emotes, Voice, Chapters, YouTube }
+internal enum class ControlKind { SeekBack, PlayPause, SeekForward, GoLive, Quality, ChatSize, ChatText, Stats, SecondChannel, Videos, Pin, Emotes, Voice, Chapters, YouTube, Sleep }
 
 internal class Control(
     val kind: ControlKind,
@@ -224,6 +224,7 @@ internal object Icons {
     val Pause = icon("pause", "M6 19h4V5H6v14zm8-14v14h4V5h-4z")
     val Play = icon("play", "M8 5v14l11-7z")
     val Live = icon("live", "M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z")
+    val Sleep = icon("sleep", "M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z")
     val Quality = icon("quality", "M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-8 12H9.5v-2h-2v2H6V9h1.5v2.5h2V9H11v6zm2-6h4c.55 0 1 .45 1 1v4c0 .55-.45 1-1 1h-4V9zm1.5 4.5h2v-3h-2v3z")
     val Chat = icon("chat", "M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z")
     val TextSize = icon("text", "M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z")

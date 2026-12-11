@@ -54,6 +54,7 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import io.github.ttvclient.api.LiveChannel
 import io.github.ttvclient.api.Video
+import io.github.ttvclient.app.AppSettings
 import io.github.ttvclient.app.channel.ChannelRef
 import io.github.ttvclient.app.channel.ChannelViewModel
 import java.text.SimpleDateFormat
@@ -66,12 +67,16 @@ fun ChannelScreen(
     channel: ChannelRef,
     onWatchLive: () -> Unit,
     onOpenVideo: (Video) -> Unit,
+    onOpenClip: (Video) -> Unit,
+    settings: AppSettings,
 ) {
     LaunchedEffect(channel.userId) { vm.show(channel) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val progress = (androidx.compose.ui.platform.LocalContext.current.applicationContext as io.github.ttvclient.app.TtvApp).vodProgress
+    var muted by remember(channel.userId) { mutableStateOf(settings.isMuted(channel.userId)) }
+    val shown = if (vm.showClips) ui.clips.orEmpty() else ui.videos
     val target = vm.lastFocused
-        ?: if (ui.live != null) ChannelViewModel.LIVE_KEY else ui.videos.firstOrNull()?.id
+        ?: if (ui.live != null) ChannelViewModel.LIVE_KEY else shown.firstOrNull()?.id
     val focus = remember { FocusRequester() }
     val fallbackFocus = remember { FocusRequester() }
     LaunchedEffect(ui.loading) {
@@ -85,7 +90,20 @@ fun ChannelScreen(
         .onFocusChanged { if (it.isFocused) vm.lastFocused = key }
 
     Column(Modifier.fillMaxSize().background(Bg).padding(start = 48.dp, end = 48.dp, top = 27.dp)) {
-        ChannelHeader(channel, ui.live, ui.videos.size.takeIf { !ui.loading })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { ChannelHeader(channel, ui.live, ui.videos.size.takeIf { !ui.loading }) }
+            PlainButton(
+                t(if (vm.showClips) R.string.show_videos else R.string.show_clips),
+                { vm.showClips = !vm.showClips; vm.lastFocused = null },
+                // Takes the focus on a channel with nothing to open; Retry takes it after an error.
+                if (ui.error == null) Modifier.focusRequester(fallbackFocus) else Modifier,
+            )
+            Spacer(Modifier.width(12.dp))
+            PlainButton(t(if (muted) R.string.alerts_off else R.string.alerts_on), {
+                muted = !muted
+                settings.setMuted(channel.userId, muted)
+            })
+        }
         Spacer(Modifier.height(16.dp))
 
         LazyVerticalGrid(
@@ -112,15 +130,17 @@ fun ChannelScreen(
                         PlainButton(t(R.string.retry), { vm.retry() }, Modifier.focusRequester(fallbackFocus))
                     }
                 }
-                ui.videos.isEmpty() -> item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                shown.isEmpty() -> item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        t(R.string.no_videos),
+                        t(if (!vm.showClips) R.string.no_videos else if (ui.clips == null) R.string.clips_load_failed else R.string.no_clips),
                         color = Muted, fontSize = 16.sp,
                         modifier = Modifier.padding(top = 48.dp),
                     )
                 }
-                else -> items(ui.videos, key = { it.id }) { v ->
-                    VideoCard(v, progress.get(v.id)?.fraction ?: 0f, Modifier.focusKey(v.id)) { onOpenVideo(v) }
+                else -> items(shown, key = { it.id }) { v ->
+                    VideoCard(v, progress.get(v.id)?.fraction ?: 0f, Modifier.focusKey(v.id)) {
+                        if (vm.showClips) onOpenClip(v) else onOpenVideo(v)
+                    }
                 }
             }
         }

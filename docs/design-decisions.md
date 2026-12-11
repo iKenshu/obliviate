@@ -22,9 +22,14 @@
 
 ## Banner de canal en vivo
 - Solo avisa de canales que empiezan a transmitir con la app a la vista; al abrirla o volver a ella, lo que ya estaba en vivo no avisa.
-- Tarjeta pequeña arriba a la izquierda (no tapa el chat): miniatura, nombre, punto magenta (en vivo) con el título del stream recortado a una línea (sin título: categoría). Desaparece a los 7 s.
+- Tarjeta pequeña arriba a la derecha; sobre el reproductor queda encima del chat y va sin miniatura. Contiene miniatura, nombre, punto magenta (en vivo) con el título del stream recortado a una línea (sin título: categoría). Desaparece a los 7 s.
 - En pantallas de lista es solo informativo. En el reproductor añade "OK para ver" y una línea fina con el tiempo que queda.
 - Se rechazó la versión anterior (franja de lado a lado con etiqueta y botón relleno): se veía enorme y alarmista.
+
+- Cada canal se puede silenciar con el botón "Avisos" de su pantalla.
+
+## Pantalla de canal
+- Un botón cambia entre Videos y Clips; los clips van del más visto al menos visto y se reproducen sin chat.
 
 ## Ajustes
 - Se abre con el botón "Ajustes" del encabezado de Inicio, junto a Buscar.

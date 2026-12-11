@@ -15,6 +15,17 @@
     <string name="ended">Terminó</string>
     <string name="settings_title">Ajustes</string>
     <string name="settings_general">General</string>
+    <string name="update_title">Actualizaciones</string>
+    <string name="update_checking">Buscando actualizaciones…</string>
+    <string name="update_current">Tienes la última versión.</string>
+    <string name="update_available">Hay una versión nueva: %1$s.</string>
+    <string name="update_downloading">Descargando… %1$d%%</string>
+    <string name="update_permission">Permite que Obliviate instale apps en los ajustes que se abrieron y vuelve a pulsar OK.</string>
+    <string name="update_failed">No se pudo buscar actualizaciones.</string>
+    <string name="update_cannot_install">Esta TV no tiene una pantalla para permitir instalar apps, así que la actualización no se puede instalar aquí.</string>
+    <string name="update_check">Buscar</string>
+    <string name="update_install">Instalar</string>
+    <string name="update_install_failed">Falló la actualización: %1$s</string>
     <string name="settings_language">Idioma</string>
     <string name="settings_language_detail">Sigue el idioma de la TV cuando es inglés o español.</string>
     <string name="settings_continue_watching">Continuar viendo</string>

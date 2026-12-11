@@ -41,6 +41,7 @@ android {
         versionCode = gitVersionCode
         versionName = gitVersionName
         buildConfigField("String", "DEFAULT_CHANNEL", "\"ohnepixel\"")
+        buildConfigField("String", "UPDATE_REPO", "\"iKenshu/obliviate\"")
         buildConfigField("String", "TWITCH_CLIENT_ID", "\"$twitchClientId\"")
     }
 

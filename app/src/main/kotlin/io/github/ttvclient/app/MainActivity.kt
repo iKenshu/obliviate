@@ -224,7 +224,7 @@ class MainActivity : ComponentActivity() {
                             onSettings = { dest = Dest.Settings },
                         )
                     }
-                    Dest.Settings -> SettingsScreen(app.settings, app.vodProgress)
+                    Dest.Settings -> SettingsScreen(app.settings, app.vodProgress, app.updater)
                     Dest.Categories -> {
                         val vm = viewModel { CategoriesViewModel(app.helix) }
                         CategoriesScreen(vm, onOpen = { dest = Dest.CategoryDest(it) })

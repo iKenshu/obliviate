@@ -18,6 +18,17 @@
     <string name="ended">Ended</string>
     <string name="settings_title">Settings</string>
     <string name="settings_general">General</string>
+    <string name="update_title">Updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_current">You have the latest version.</string>
+    <string name="update_available">Version %1$s is available.</string>
+    <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_permission">Allow Obliviate to install apps in the settings that just opened, then press OK again.</string>
+    <string name="update_failed">Could not check for updates.</string>
+    <string name="update_cannot_install">This TV has no screen to allow installing apps, so the update cannot be installed here.</string>
+    <string name="update_check">Check</string>
+    <string name="update_install">Install</string>
+    <string name="update_install_failed">The update failed: %1$s</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_detail">Follows the TV\'s language when it is English or Spanish.</string>
     <string name="settings_continue_watching">Continue watching</string>

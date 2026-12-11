@@ -181,6 +181,30 @@ class PlayerViewModel(
         player.seekTo(player.currentMediaItemIndex, (window.durationMs - GO_LIVE_OFFSET_MS).coerceAtLeast(0))
     }
 
+    /** currentPosition is window-relative and drifts as the live playlist slides, even when frozen. */
+    private fun periodPosition(): Long {
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) return player.currentPosition
+        return player.currentPosition + timeline.getWindow(player.currentMediaItemIndex, Timeline.Window()).positionInFirstPeriodMs
+    }
+
+    private var underrunJob: Job? = null
+
+    /** The TV's audio output sometimes never restarts after an underrun, freezing the picture with it. */
+    private fun recoverFromUnderrun() {
+        underrunJob?.cancel()
+        underrunJob = viewModelScope.launch {
+            delay(UNDERRUN_SETTLE_MS)
+            val before = periodPosition()
+            delay(UNDERRUN_CHECK_MS)
+            val moved = periodPosition() - before
+            if (player.playWhenReady && player.playbackState == Player.STATE_READY && moved in 0 until UNDERRUN_CHECK_MS / 10) {
+                if (BuildConfig.DEBUG) Log.w("PlayerDump", "frozen after audio underrun, seeking to live")
+                seekToLiveEdge()
+            }
+        }
+    }
+
     private val _stats = MutableStateFlow(PlayerStats())
     val stats: StateFlow<PlayerStats> = _stats.asStateFlow()
 
@@ -229,6 +253,15 @@ class PlayerViewModel(
                 if (mediaLoadData.trackType == C.TRACK_TYPE_VIDEO) Log.w("PlayerDump", "format ${mediaLoadData.trackFormat?.describe()} ${tag(t)}")
             }
             override fun onVideoCodecError(t: AnalyticsListener.EventTime, e: Exception) { Log.w("PlayerDump", "VIDEO CODEC ERROR", e) }
+            override fun onAudioCodecError(t: AnalyticsListener.EventTime, e: Exception) { Log.w("PlayerDump", "AUDIO CODEC ERROR ${tag(t)}", e) }
+            override fun onAudioSinkError(t: AnalyticsListener.EventTime, e: Exception) { Log.w("PlayerDump", "AUDIO SINK ERROR ${tag(t)}", e) }
+            override fun onAudioUnderrun(t: AnalyticsListener.EventTime, bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) {
+                Log.w("PlayerDump", "audio underrun sink=${bufferSizeMs}ms sinceFeed=${elapsedSinceLastFeedMs}ms ${tag(t)}")
+            }
+            override fun onAudioPositionAdvancing(t: AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) { Log.w("PlayerDump", "audio advancing ${tag(t)}") }
+            override fun onAudioInputFormatChanged(t: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
+                Log.w("PlayerDump", "audio format ${format.sampleMimeType} ${format.sampleRate}Hz ch=${format.channelCount} ${tag(t)}")
+            }
         })
         if (BuildConfig.DEBUG) viewModelScope.launch {
             while (true) {
@@ -242,6 +275,9 @@ class PlayerViewModel(
             override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
                 update { it.copy(droppedFrames = it.droppedFrames + droppedFrames) }
             }
+
+            override fun onAudioUnderrun(eventTime: AnalyticsListener.EventTime, bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) =
+                recoverFromUnderrun()
 
             override fun onVideoDecoderInitialized(
                 eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long,
@@ -288,7 +324,7 @@ class PlayerViewModel(
                         load(retryDelayMs = 0)
                     }
                 } else { stuckSince = 0; stuckStep = 0 }
-                val pos = player.currentPosition
+                val pos = periodPosition()
                 if (pos != lastPos || !player.playWhenReady || player.playbackState != Player.STATE_READY) {
                     lastPos = pos; lastPosAt = now; frozenStep = 0
                 } else {
@@ -415,7 +451,9 @@ class PlayerViewModel(
         private const val STUCK_SEEK_MS = 8_000L
         private const val STUCK_RELOAD_MS = 20_000L
 
-        private const val FROZEN_SEEK_MS = 5_000L
+        private const val UNDERRUN_SETTLE_MS = 500L
+        private const val UNDERRUN_CHECK_MS = 1_000L
+        private const val FROZEN_SEEK_MS = 2_500L
         private const val FROZEN_RELOAD_MS = 12_000L
 
         // Times the target duration (1-2 s): a dropped ad break can freeze the playlist for minutes.

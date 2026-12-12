@@ -12,7 +12,7 @@ class VodProgress(context: Context) {
         val fraction: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     }
 
-    data class Resume(val video: Video, val channel: ChannelRef, val entry: Entry)
+    data class Resume(val video: Video, val channel: ChannelRef, val entry: Entry, val watchedAt: Long)
 
     private val prefs = context.getSharedPreferences("vod_progress", Context.MODE_PRIVATE)
 
@@ -34,6 +34,7 @@ class VodProgress(context: Context) {
                 ),
                 ChannelRef(it.getString("u"), it.getString("cl"), it.getString("cn"), it.optString("ca").ifEmpty { null }),
                 Entry(it.getLong("p"), it.optLong("d")),
+                it.optLong("t"),
             )
         }
 

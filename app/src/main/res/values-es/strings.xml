@@ -228,4 +228,5 @@
         <item quantity="one">%d minuto</item>
         <item quantity="other">%d minutos</item>
     </plurals>
+    <string name="home_channel_live">En vivo ahora</string>
 </resources>

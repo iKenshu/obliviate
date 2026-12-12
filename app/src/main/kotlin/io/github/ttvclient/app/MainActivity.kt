@@ -109,8 +109,12 @@ class MainActivity : ComponentActivity() {
         val chatOnly = intent.getStringExtra("screen") == "chat"
         val maxHeight = intent.getIntExtra("maxHeight", 0).takeIf { it > 0 }
 
+        val resumed = intent.getStringExtra("vod")?.let { id -> app.vodProgress.recent(Int.MAX_VALUE).firstOrNull { it.video.id == id } }
+        val home = Dest.Following.takeIf { app.session.account.value != null }
+
         val start: Dest = when {
-            channel != null || chatOnly -> Dest.Player(channel ?: BuildConfig.DEFAULT_CHANNEL, chatOnly)
+            resumed != null -> Dest.Vod(resumed.video, Dest.Channel(resumed.channel), back = home ?: Dest.Channel(resumed.channel))
+            channel != null || chatOnly -> Dest.Player(channel ?: BuildConfig.DEFAULT_CHANNEL, chatOnly, back = home)
             app.session.account.value != null -> Dest.Following
             else -> Dest.Login
         }
@@ -274,6 +278,13 @@ class MainActivity : ComponentActivity() {
               }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Leaving for the home screen is when its cards are about to be seen.
+        val app = application as TtvApp
+        app.scope.launch { io.github.ttvclient.app.home.TvHome.refresh(app) }
     }
 
     @Composable

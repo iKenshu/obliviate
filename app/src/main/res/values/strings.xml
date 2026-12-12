@@ -231,4 +231,5 @@
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>
     </plurals>
+    <string name="home_channel_live">Live now</string>
 </resources>

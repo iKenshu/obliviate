@@ -1,6 +1,5 @@
 package io.github.ttvclient.api
 
-/** [keep] maps each wanted key to the row to update; [delete] holds rows that are stale or duplicated. */
 data class SyncPlan(val keep: Map<String, Long>, val delete: List<Long>)
 
 fun planSync(existing: List<Pair<String?, Long>>, wanted: Set<String>): SyncPlan {

@@ -12,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Keeps the home screen cards current while the app is closed. */
 class TvHomeJob : JobService() {
     private var running: Job? = null
 
@@ -31,7 +30,6 @@ class TvHomeJob : JobService() {
 
     companion object {
         private const val ID = 1
-        private const val PERIOD_MS = 15 * 60_000L // the shortest Android allows
 
         fun schedule(context: Context) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
@@ -39,7 +37,7 @@ class TvHomeJob : JobService() {
             if (scheduler.getPendingJob(ID) != null) return
             scheduler.schedule(
                 JobInfo.Builder(ID, ComponentName(context, TvHomeJob::class.java))
-                    .setPeriodic(PERIOD_MS)
+                    .setPeriodic(JobInfo.getMinPeriodMillis())
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setPersisted(true)
                     .build(),

@@ -29,7 +29,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Publishes followed live channels and unfinished VODs to the Android TV home screen (API 26+). */
 object TvHome {
     private const val CHANNEL_KEY = "live"
     private const val MAX_LIVE = 20
@@ -155,8 +154,7 @@ object TvHome {
     private fun launch(context: Context, path: String, extras: Intent.() -> Unit): String =
         Intent(context, MainActivity::class.java)
             .setData(Uri.parse("obliviate://$path"))
-            // A fresh task, so a card opens its stream even when the app is already running.
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .apply(extras)
             .toUri(Intent.URI_INTENT_SCHEME)
 }

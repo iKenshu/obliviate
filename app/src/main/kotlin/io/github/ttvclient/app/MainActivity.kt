@@ -1,5 +1,6 @@
 package io.github.ttvclient.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import io.github.ttvclient.app.ui.ClipScreen
@@ -97,31 +98,45 @@ class MainActivity : ComponentActivity() {
     private val chatBudget = AnimationBudget(max = Int.MAX_VALUE)
     private val gridBudget = AnimationBudget(max = 8)
 
+    private var requested by mutableStateOf<Dest?>(null)
+
+    private fun linkedDest(intent: Intent): Dest? {
+        val app = application as TtvApp
+        val channel = intent.getStringExtra("channel")?.takeIf { it.isNotBlank() }
+        val chatOnly = intent.getStringExtra("screen") == "chat"
+        val resumed = intent.getStringExtra("vod")?.let { id -> app.vodProgress.recent(Int.MAX_VALUE).firstOrNull { it.video.id == id } }
+        val home = Dest.Following.takeIf { app.session.account.value != null }
+        return when {
+            resumed != null -> Dest.Vod(resumed.video, Dest.Channel(resumed.channel), back = home ?: Dest.Channel(resumed.channel))
+            channel != null || chatOnly -> Dest.Player(channel ?: BuildConfig.DEFAULT_CHANNEL, chatOnly, back = home)
+            else -> null
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        linkedDest(intent)?.let { requested = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val app = application as TtvApp
-        val channel = intent.getStringExtra("channel")?.takeIf { it.isNotBlank() }
         intent.getIntExtra("chatRecent", -1).takeIf { it >= 0 }?.let { chatBudget.recent = it }
         intent.getIntExtra("chatAnim", -1).takeIf { it >= 0 }?.let { chatBudget.max = it }
         intent.getIntExtra("gridAnim", -1).takeIf { it >= 0 }?.let { gridBudget.max = it }
         intent.getIntExtra("animFps", -1).takeIf { it > 0 }?.let { EmoteClock.fps = it }
-        val chatOnly = intent.getStringExtra("screen") == "chat"
         val maxHeight = intent.getIntExtra("maxHeight", 0).takeIf { it > 0 }
 
-        val resumed = intent.getStringExtra("vod")?.let { id -> app.vodProgress.recent(Int.MAX_VALUE).firstOrNull { it.video.id == id } }
-        val home = Dest.Following.takeIf { app.session.account.value != null }
-
-        val start: Dest = when {
-            resumed != null -> Dest.Vod(resumed.video, Dest.Channel(resumed.channel), back = home ?: Dest.Channel(resumed.channel))
-            channel != null || chatOnly -> Dest.Player(channel ?: BuildConfig.DEFAULT_CHANNEL, chatOnly, back = home)
-            app.session.account.value != null -> Dest.Following
-            else -> Dest.Login
-        }
+        val start: Dest = linkedDest(intent) ?: if (app.session.account.value != null) Dest.Following else Dest.Login
 
         setContent {
             LaunchedEffect(Unit) { EmoteClock.run() }
             var dest by remember { mutableStateOf(start) }
+            LaunchedEffect(requested) {
+                requested?.let { dest = it }
+                requested = null
+            }
             val account by app.session.account.collectAsStateWithLifecycle()
             LaunchedEffect(account) {
                 dest = when {
@@ -282,7 +297,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Leaving for the home screen is when its cards are about to be seen.
         val app = application as TtvApp
         app.scope.launch { io.github.ttvclient.app.home.TvHome.refresh(app) }
     }

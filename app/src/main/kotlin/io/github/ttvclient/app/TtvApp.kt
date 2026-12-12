@@ -42,7 +42,6 @@ class TtvApp : Application(), SingletonImageLoader.Factory {
         io.github.ttvclient.app.home.TvHomeJob.schedule(this)
     }
 
-    /** For work that outlives the screen that started it. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     val http: OkHttpClient by lazy {

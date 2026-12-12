@@ -39,6 +39,18 @@ Open the app, press OK and watch the stream with chat beside it. All from the re
 
 ---
 
+## Install
+
+On your Android TV, install the [Downloader](https://www.aftvnews.com/downloader/) app, allow it to install unknown apps, and enter this address:
+
+```
+https://github.com/iKenshu/obliviate/releases/latest/download/obliviate.apk
+```
+
+The app checks GitHub Releases for new versions and offers to update itself.
+
+---
+
 ## For developers
 
 ### Tests
@@ -82,4 +94,4 @@ Issues and pull requests are welcome. Before opening a PR, run the offline tests
 
 ## License
 
-To be decided: until a `LICENSE` file exists, all rights are reserved.
+[MIT](LICENSE).

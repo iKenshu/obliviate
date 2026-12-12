@@ -3,6 +3,9 @@ package io.github.ttvclient.app.ui
 import io.github.ttvclient.app.R
 import io.github.ttvclient.app.t
 import coil3.compose.AsyncImage
+import io.github.ttvclient.app.player.ChatSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
@@ -137,13 +140,18 @@ internal fun ChatPanel(
     pinFocused: Boolean = false,
     activity: io.github.ttvclient.chat.ChannelActivity? = null,
     sharedChat: List<io.github.ttvclient.app.SourceChannel>? = null,
+    /** Set when the chat floats over the video: bare shadowed lines that fade with age, no cards. */
+    overlay: ChatSize? = null,
 ) {
     val listState = rememberLazyListState()
     // Keyed lazy lists keep the previous first item in place when items are inserted before it,
     // which pushed each new message below the visible edge. The chat can't be scrolled by hand
     // on TV, so pin it to the newest message on every batch; this is applied in the next measure.
     SideEffect { listState.requestScrollToItem(0) }
-    Column(modifier.background(ChatBg)) {
+    val shown = remember(messages, overlay) {
+        (if (overlay == ChatSize.COMPACT) messages.takeLast(COMPACT_FADE.size) else messages).asReversed()
+    }
+    Column(if (overlay == null) modifier.background(ChatBg) else modifier) {
         if (sharedChat != null) SharedChatHeader(sharedChat, textScale)
         if (pin != null) PinnedCard(pin, pinExpanded, pinFocused, budget, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
         activity?.train?.let { TrainCard(it, textScale, Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
@@ -156,8 +164,12 @@ internal fun ChatPanel(
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                itemsIndexed(messages.asReversed(), key = { _, m -> m.id }, contentType = { _, _ -> 0 }) { i, m ->
-                    ChatLine(m, budget, Modifier.padding(vertical = 3.dp), textScale, recent = i < budget.recent)
+                itemsIndexed(shown, key = { _, m -> m.id }, contentType = { _, _ -> 0 }) { i, m ->
+                    val line = if (overlay == null) Modifier else Modifier.graphicsLayer {
+                    alpha = if (overlay == ChatSize.COMPACT) COMPACT_FADE.getOrElse(i) { 0f } else (1f - (i - 7) * 0.15f).coerceIn(0.25f, 1f)
+                    compositingStrategy = CompositingStrategy.ModulateAlpha // no offscreen buffer over video
+                }
+                    ChatLine(m, budget, line.padding(vertical = 3.dp), textScale, recent = i < budget.recent, shadow = overlay != null)
                 }
             }
             if (messages.isEmpty()) {
@@ -166,6 +178,8 @@ internal fun ChatPanel(
         }
     }
 }
+
+private val COMPACT_FADE = floatArrayOf(1f, 1f, 0.85f, 0.65f, 0.45f, 0.28f)
 
 @Composable
 private fun SharedChatHeader(channels: List<io.github.ttvclient.app.SourceChannel>, textScale: Float) {

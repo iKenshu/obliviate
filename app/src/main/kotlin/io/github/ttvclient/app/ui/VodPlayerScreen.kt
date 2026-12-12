@@ -76,8 +76,8 @@ fun VodPlayerScreen(
     val qualities by player.options.qualities.collectAsStateWithLifecycle()
     val quality by player.options.quality.collectAsStateWithLifecycle()
     val savedChat by player.options.chatSize.collectAsStateWithLifecycle()
-    val chatSize = if (savedChat == ChatSize.OVERLAY) ChatSize.NORMAL else savedChat
-    val vodChatSizes = ChatSize.entries.filter { it != ChatSize.OVERLAY }
+    val chatSize = if (savedChat.isOverlay) ChatSize.NORMAL else savedChat
+    val vodChatSizes = ChatSize.entries.filterNot { it.isOverlay }
     val chatText by player.options.chatText.collectAsStateWithLifecycle()
     val sleep by Sleep.timer.collectAsStateWithLifecycle()
 

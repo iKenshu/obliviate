@@ -77,7 +77,7 @@ fun PlayerScreen(
 ) {
     val stats by player.stats.collectAsStateWithLifecycle()
     val messages by chat.messages.collectAsStateWithLifecycle()
-    val pin by chat.pin.collectAsStateWithLifecycle()
+    val channelPin by chat.pin.collectAsStateWithLifecycle()
     val activity by chat.activity.collectAsStateWithLifecycle()
     val sharedChat by chat.sharedChat.collectAsStateWithLifecycle()
     val qualities by player.qualities.collectAsStateWithLifecycle()
@@ -85,6 +85,7 @@ fun PlayerScreen(
     val source by player.sourceQuality.collectAsStateWithLifecycle()
     val sleep by Sleep.timer.collectAsStateWithLifecycle()
     val chatSize by player.chatSize.collectAsStateWithLifecycle()
+    val pin = channelPin.takeUnless { chatSize.isOverlay }
     val chatText by player.chatText.collectAsStateWithLifecycle()
     val paused by player.paused.collectAsStateWithLifecycle()
     val channelEmotes by chat.emoteMap.collectAsStateWithLifecycle()
@@ -287,7 +288,7 @@ fun PlayerScreen(
                     }
                     return@onKeyEvent true
                 }
-                if (!showControls && !pickerOpen && e.key == Key.DirectionRight && chat.canSend && (chatSize.isSide || chatSize == ChatSize.OVERLAY)) {
+                if (!showControls && !pickerOpen && e.key == Key.DirectionRight && chat.canSend && chatSize != ChatSize.HIDDEN) {
                     emoteIndex = 0
                     emotesOpen = true
                     return@onKeyEvent true
@@ -373,32 +374,29 @@ fun PlayerScreen(
                     Text(t(R.string.ad_skipped), color = Color.White, fontSize = 14.sp)
                 }
             }
-            if (chatSize == ChatSize.OVERLAY) {
-                // Floats above the control bar so it never moves when the bar comes and goes. The
-                // gradient is drawn, not masked: no offscreen layer over the video surface.
+            if (chatSize.isOverlay) {
+                if (chatSize == ChatSize.OVERLAY) {
+                    // Drawn, not masked: no offscreen layer over the video surface.
+                    Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(380.dp).background(OverlayVeil))
+                }
+                // Stays below the second channel's window, and above the control bar while it shows.
                 ChatPanel(
                     messages,
                     chatBudget,
-                    textScale = chatText.scale,
-                    pin = pin,
-                    pinExpanded = pinOpen,
-                    pinFocused = pinFocused,
-                    activity = activity,
-                    sharedChat = sharedChat,
+                    textScale = (chatText.scale * if (chatSize == ChatSize.COMPACT) 0.8125f else 0.875f).coerceAtLeast(0.8125f),
+                    overlay = chatSize,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 32.dp, bottom = 96.dp)
+                        .padding(top = if (pip?.channel != null) 233.dp else 27.dp, end = 28.dp, bottom = if (showControls) 96.dp else 15.dp)
                         .width(chatSize.widthDp.dp)
-                        .height(330.dp)
-                        .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color(0xB30A0910), 1f to Color(0xD90A0910)))
-                        .padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 4.dp),
+                        .fillMaxHeight(),
                 )
             }
-            if (emotesOpen && chatSize == ChatSize.OVERLAY) {
+            if (emotesOpen && chatSize.isOverlay) {
                 EmoteStrip(pickable, emoteIndex, chatBudget, Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 24.dp).width(chatSize.widthDp.dp))
             }
             if (voice.state != VoiceState.Idle && !chatSize.isSide) {
-                val m = if (chatSize == ChatSize.OVERLAY) Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 24.dp).width(chatSize.widthDp.dp)
+                val m = if (chatSize.isOverlay) Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 24.dp).width(chatSize.widthDp.dp)
                 else Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp).width(360.dp)
                 VoiceComposer(voice.state, suggestions, voice.sel, chatBudget, m)
             }
@@ -494,6 +492,7 @@ internal fun PreviewSurface(exo: ExoPlayer) {
     )
 }
 
+private val OverlayVeil = Brush.horizontalGradient(0f to Color.Transparent, 0.65f to ChatBg.copy(alpha = 0.69f), 1f to ChatBg.copy(alpha = 0.69f))
 private const val CONTROLS_IDLE_MS = 5_000L
 private const val PREVIEW_DELAY_MS = 500L
 private const val PIN_OPEN_MS = 8_000L

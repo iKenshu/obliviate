@@ -121,6 +121,7 @@
     <string name="pip_hint">OK picks · Back cancels</string>
     <string name="chat_size_hidden">Hidden</string>
     <string name="chat_size_overlay">Overlay</string>
+    <string name="chat_size_compact">Compact overlay</string>
     <string name="chat_size_narrow">Narrow</string>
     <string name="chat_size_normal">Normal</string>
     <string name="chat_size_wide">Wide</string>

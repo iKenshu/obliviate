@@ -27,6 +27,7 @@ Open the app, press OK and watch the stream with chat beside it. All from the re
 - **Home:** your followed channels that are live, "Popular on Twitch" below and offline channels in a side rail.
 - **TV home screen:** followed channels that are live and unfinished VODs as cards, on launchers that show Android TV channels (Android 8+). Many third-party launchers don't.
 - **Alerts:** a discreet card when a channel you follow goes live while you're using the app. You can silence a channel from its page.
+- **Switch channels** without leaving the video: press Left while the controls are hidden and pick another followed channel that is live, with a live video and sound preview.
 - **Channel search** with the D-pad.
 - **Clips** of any channel, most viewed first.
 - **Quality selector**. HEVC/AV1 renditions are requested on TVs that decode them in hardware; Twitch only serves 1440p and above to a logged-in web session, so anonymous playback tops out at 1080p.

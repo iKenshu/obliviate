@@ -295,6 +295,7 @@ class MainActivity : ComponentActivity() {
                     is Dest.Player -> ScopedViewModels(d) {
                         PlayerDestination(app, d, maxHeight,
                             onSwap = { to -> dest = Dest.Player(to, back = d.back, pip = d.channel) },
+                            onSwitch = { to, second -> dest = Dest.Player(to, back = d.back, pip = second) },
                             onVideos = { ref -> dest = Dest.Channel(ref, back = d.back ?: Dest.Following) })
                     }
                 }
@@ -331,7 +332,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun PlayerDestination(app: TtvApp, d: Dest.Player, maxHeight: Int?, onSwap: (String) -> Unit, onVideos: (ChannelRef) -> Unit) {
+    private fun PlayerDestination(app: TtvApp, d: Dest.Player, maxHeight: Int?, onSwap: (String) -> Unit, onSwitch: (String, String?) -> Unit, onVideos: (ChannelRef) -> Unit) {
         val vm = viewModel { ChatViewModel(
             d.channel, app.chatClient.connect(d.channel), app.emoteRepository, app.badgeRepository,
             activityFeed = { roomId -> app.channelActivity.watch(roomId) },
@@ -366,18 +367,21 @@ class MainActivity : ComponentActivity() {
         val pipPreview = remember { FocusPreview(app, app.http, maxHeight = 360, maxPlayMs = null) }
         DisposableEffect(pipPreview) { onDispose { pipPreview.release() } }
         LaunchedEffect(pipChannel) { pipChannel?.let { pipPreview.play(it) } ?: pipPreview.stop() }
+        fun others(l: List<io.github.ttvclient.api.LiveChannel>) =
+            l.filter { !it.login.equals(d.channel, ignoreCase = true) }.sortedByDescending { it.viewerCount }
         val pip = PipHost(
             channel = pipChannel,
             preview = pipPreview,
             candidates = {
-                fun others(l: List<io.github.ttvclient.api.LiveChannel>) = l.filter { !it.login.equals(d.channel, ignoreCase = true) }
                 others(runCatching { app.helix.followedLive() }.getOrDefault(emptyList()))
                     .ifEmpty { others(runCatching { app.helix.topStreams(12) }.getOrDefault(emptyList())) }
-                    .sortedByDescending { it.viewerCount }
             },
+            followed = { others(app.helix.followedLive()) },
             onPick = { pipChannel = it },
             onSwap = { pipChannel?.let(onSwap) },
             onClose = { pipChannel = null },
+            // Switching to the channel in the small window swaps the two.
+            onSwitch = { to -> onSwitch(to, if (to.equals(pipChannel, ignoreCase = true)) d.channel else pipChannel) },
         )
         if (player != null) PlayerScreen(player, vm, perf, chatBudget, now, pip,
             onVideos = now?.live?.let { l -> { onVideos(ChannelRef(l.userId, l.login, l.displayName, now?.avatarUrl)) } })

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -49,17 +51,18 @@ import io.github.ttvclient.app.image.EmoteImage
 import io.github.ttvclient.emotes.Segment
 
 private val ChatTextStyle = TextStyle(color = Color(0xFFEFEFF1), fontSize = 16.sp, lineHeight = 21.sp)
+private val OverVideoShadow = Shadow(Color.Black, Offset(0f, 2f), blurRadius = 6f)
 private val EmoteHeight: TextUnit = 24.sp
 private val BadgeHeight: TextUnit = 18.sp
 
 @Composable
-fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = Modifier, scale: Float = 1f, showName: Boolean = true, recent: Boolean = true) {
+fun ChatLine(message: UiMessage, budget: AnimationBudget, modifier: Modifier = Modifier, scale: Float = 1f, showName: Boolean = true, recent: Boolean = true, shadow: Boolean = false) {
     val emoteHeight = EmoteHeight * scale
     val badgeHeight = BadgeHeight * scale
     val badgeHeightDp = with(LocalDensity.current) { badgeHeight.toDp() }
     val emoteHeightDp = with(LocalDensity.current) { emoteHeight.toDp() }
-    val style = remember(scale) {
-        ChatTextStyle.copy(fontSize = ChatTextStyle.fontSize * scale, lineHeight = ChatTextStyle.lineHeight * scale)
+    val style = remember(scale, shadow) {
+        ChatTextStyle.copy(fontSize = ChatTextStyle.fontSize * scale, lineHeight = ChatTextStyle.lineHeight * scale, shadow = if (shadow) OverVideoShadow else null)
     }
     val (text, inline) = remember(message, scale, badgeHeight, showName, recent) {
         val inline = HashMap<String, InlineTextContent>()

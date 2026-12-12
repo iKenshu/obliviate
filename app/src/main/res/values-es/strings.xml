@@ -118,6 +118,7 @@
     <string name="pip_hint">OK elige · Atrás cancela</string>
     <string name="chat_size_hidden">Oculto</string>
     <string name="chat_size_overlay">Superpuesto</string>
+    <string name="chat_size_compact">Superpuesto compacto</string>
     <string name="chat_size_narrow">Estrecho</string>
     <string name="chat_size_normal">Normal</string>
     <string name="chat_size_wide">Ancho</string>

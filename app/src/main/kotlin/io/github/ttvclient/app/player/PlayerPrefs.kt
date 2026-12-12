@@ -10,11 +10,13 @@ data class Quality(val height: Int, val fps: Int) {
 }
 
 enum class ChatSize(@StringRes private val labelRes: Int, val widthDp: Int) {
-    HIDDEN(R.string.chat_size_hidden, 0), OVERLAY(R.string.chat_size_overlay, 288), NARROW(R.string.chat_size_narrow, 240),
+    HIDDEN(R.string.chat_size_hidden, 0), OVERLAY(R.string.chat_size_overlay, 288), COMPACT(R.string.chat_size_compact, 224), NARROW(R.string.chat_size_narrow, 240),
     NORMAL(R.string.chat_size_normal, 288), WIDE(R.string.chat_size_wide, 384);
 
     val label: String get() = t(labelRes)
-    val isSide: Boolean get() = this != HIDDEN && this != OVERLAY
+    /** Drawn over the video instead of taking a column beside it. */
+    val isOverlay: Boolean get() = this == OVERLAY || this == COMPACT
+    val isSide: Boolean get() = this != HIDDEN && !isOverlay
 }
 
 enum class ChatText(@StringRes private val labelRes: Int, val scale: Float) {

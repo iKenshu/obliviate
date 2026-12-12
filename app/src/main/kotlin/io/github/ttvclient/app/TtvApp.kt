@@ -25,6 +25,9 @@ import io.github.ttvclient.emotes.BadgeImage
 import io.github.ttvclient.emotes.BadgeRepository
 import io.github.ttvclient.emotes.EmoteRepository
 import io.github.ttvclient.emotes.providers.UserBadgeClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.Cache
 import io.github.ttvclient.app.image.LinkPreviews
 import okhttp3.OkHttpClient
@@ -36,7 +39,10 @@ class TtvApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         AppText.init(this, settings.language)
+        io.github.ttvclient.app.home.TvHomeJob.schedule(this)
     }
+
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     val http: OkHttpClient by lazy {
         OkHttpClient.Builder()

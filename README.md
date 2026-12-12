@@ -25,6 +25,7 @@ Open the app, press OK and watch the stream with chat beside it. All from the re
 ## What you can do
 
 - **Home:** your followed channels that are live, "Popular on Twitch" below and offline channels in a side rail.
+- **TV home screen:** followed channels that are live and unfinished VODs as cards, on launchers that show Android TV channels (Android 8+). Many third-party launchers don't.
 - **Alerts:** a discreet card when a channel you follow goes live while you're using the app. You can silence a channel from its page.
 - **Channel search** with the D-pad.
 - **Clips** of any channel, most viewed first.

@@ -117,6 +117,7 @@
     <string name="unavailable_detail">It may have been deleted or is still processing.</string>
     <string name="pip_searching">Looking for live channels…</string>
     <string name="pip_none">No live channels found.</string>
+    <string name="switch_none">No channels you follow are live right now.</string>
     <string name="pip_hint">OK picks · Back cancels</string>
     <string name="chat_size_hidden">Hidden</string>
     <string name="chat_size_overlay">Overlay</string>

@@ -112,6 +112,8 @@ private fun SingleEmote(emote: Emote, height: Dp, budget: AnimationBudget?, allo
 object EmoteClock {
     @Volatile var fps: Int = 30
     internal val tick = mutableIntStateOf(0)
+    /** Freezes every emote on its current frame. */
+    @Volatile var paused = false
     private val subscribers = AtomicInteger()
 
     internal fun subscribe() = subscribers.incrementAndGet()
@@ -120,7 +122,7 @@ object EmoteClock {
     suspend fun run() {
         while (true) {
             delay(1000L / fps.coerceIn(1, 60))
-            if (subscribers.get() > 0) tick.intValue++
+            if (!paused && subscribers.get() > 0) tick.intValue++
         }
     }
 }

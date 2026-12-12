@@ -114,6 +114,7 @@
     <string name="unavailable_detail">Puede que se haya borrado o que aún se esté procesando.</string>
     <string name="pip_searching">Buscando canales en vivo…</string>
     <string name="pip_none">No se encontraron canales en vivo.</string>
+    <string name="switch_none">Ninguno de los canales que sigues está en directo.</string>
     <string name="pip_hint">OK elige · Atrás cancela</string>
     <string name="chat_size_hidden">Oculto</string>
     <string name="chat_size_overlay">Superpuesto</string>

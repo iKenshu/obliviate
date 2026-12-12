@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +57,7 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import io.github.ttvclient.app.ChatViewModel
 import io.github.ttvclient.app.image.AnimationBudget
+import io.github.ttvclient.app.image.EmoteClock
 import io.github.ttvclient.app.perf.PerfSample
 import io.github.ttvclient.app.player.ChatSize
 import io.github.ttvclient.app.player.ChatText
@@ -126,16 +128,49 @@ fun PlayerScreen(
         if (menuIndex != null) menuIndex = null else showControls = false
     }
     var pickerOpen by remember { mutableStateOf(false) }
+    var switching by remember { mutableStateOf(false) }
     var pickerIndex by remember { mutableIntStateOf(0) }
     var candidates by remember { mutableStateOf<List<io.github.ttvclient.api.LiveChannel>?>(null) }
     LaunchedEffect(pickerOpen) {
         if (pickerOpen && pip != null) {
             candidates = null
             pickerIndex = 0
-            candidates = runCatching { pip.candidates() }.getOrNull().orEmpty()
+            candidates = runCatching { if (switching) pip.followed() else pip.candidates() }.getOrNull().orEmpty()
         }
     }
     BackHandler(enabled = pickerOpen) { pickerOpen = false }
+    // With no small window open, its player previews the highlighted channel once the cursor rests.
+    if (pip != null && pip.channel == null) {
+        val highlighted = if (pickerOpen && switching) candidates?.getOrNull(pickerIndex)?.login else null
+        LaunchedEffect(highlighted) {
+            pip.preview.stop()
+            if (highlighted != null) {
+                delay(PREVIEW_DELAY_MS)
+                pip.preview.play(highlighted)
+            }
+        }
+    }
+
+    val panelOpen = pickerOpen && switching && pip != null
+    DisposableEffect(panelOpen) {
+        EmoteClock.paused = panelOpen
+        onDispose { EmoteClock.paused = false }
+    }
+    // The preview takes over the sound only once it has a picture, so loading is never silent.
+    val previewAudible = panelOpen && pip?.channel == null && pip?.preview?.showing == true
+    DisposableEffect(previewAudible) {
+        val preview = pip?.preview?.player?.takeIf { previewAudible }
+        if (preview != null) {
+            preview.volume = 1f
+            player.player.volume = 0f
+        }
+        onDispose {
+            if (preview != null) {
+                preview.volume = 0f
+                player.player.volume = 1f
+            }
+        }
+    }
 
     val behindLiveSec = if (stats.liveOffsetMs > PlayerViewModel.TARGET_LIVE_OFFSET_MS + PlayerViewModel.SHOW_BEHIND_MS) {
         (stats.liveOffsetMs / 1000).toInt().coerceAtLeast(1)
@@ -195,7 +230,7 @@ fun PlayerScreen(
             c.kind == ControlKind.Stats -> showHud = !showHud
             c.kind == ControlKind.Videos -> onVideos?.invoke()
             c.kind == ControlKind.YouTube -> linkingYouTube = true
-            c.kind == ControlKind.SecondChannel -> pickerOpen = true
+            c.kind == ControlKind.SecondChannel -> { switching = false; pickerOpen = true }
             c.kind == ControlKind.Voice -> { showControls = false; voice.start() }
             c.kind == ControlKind.Emotes -> { emoteIndex = 0; emotesOpen = true }
             else -> { pinOpen = !pinOpen; pinTouched++ }
@@ -208,7 +243,12 @@ fun PlayerScreen(
     // Live video can't be resumed later: drop it when hidden, fetch a fresh token when shown.
     LifecycleStartEffect(player) {
         player.start()
-        onStopOrDispose { player.stop() }
+        onStopOrDispose {
+            player.stop()
+            // Recomposition is paused while hidden: silence an audible preview here.
+            pip?.preview?.takeIf { it.player.volume > 0f }?.stop()
+            pickerOpen = false
+        }
     }
 
     Row(
@@ -247,7 +287,7 @@ fun PlayerScreen(
                     }
                     return@onKeyEvent true
                 }
-                if (!showControls && e.key == Key.DirectionRight && chat.canSend && (chatSize.isSide || chatSize == ChatSize.OVERLAY)) {
+                if (!showControls && !pickerOpen && e.key == Key.DirectionRight && chat.canSend && (chatSize.isSide || chatSize == ChatSize.OVERLAY)) {
                     emoteIndex = 0
                     emotesOpen = true
                     return@onKeyEvent true
@@ -259,10 +299,15 @@ fun PlayerScreen(
                         Key.DirectionDown -> pickerIndex = (pickerIndex + 1).coerceAtMost((n - 1).coerceAtLeast(0))
                         Key.DirectionLeft, Key.DirectionRight -> pickerOpen = false
                         else -> {
-                            candidates?.getOrNull(pickerIndex)?.let { pip?.onPick?.invoke(it.login) }
+                            candidates?.getOrNull(pickerIndex)?.let { (if (switching) pip?.onSwitch else pip?.onPick)?.invoke(it.login) }
                             pickerOpen = false
                         }
                     }
+                    return@onKeyEvent true
+                }
+                if (!showControls && e.key == Key.DirectionLeft && pip != null) {
+                    switching = true
+                    pickerOpen = true
                     return@onKeyEvent true
                 }
                 if (!showControls) {
@@ -305,7 +350,7 @@ fun PlayerScreen(
                 pip.channel, pip.preview,
                 Modifier.align(Alignment.TopEnd).padding(top = 27.dp, end = 32.dp).width(352.dp).height(198.dp),
             )
-            if (pickerOpen) PipPicker(candidates, pickerIndex, Modifier.align(Alignment.Center))
+            if (pickerOpen && !switching) PipPicker(candidates, pickerIndex, Modifier.align(Alignment.Center))
             sendStatus?.let {
                 Text(
                     it, color = Color.White, fontSize = 14.sp, maxLines = 1,
@@ -405,6 +450,14 @@ fun PlayerScreen(
             }
         }
     }
+    if (panelOpen && pip != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+        ChannelPanel(
+            candidates,
+            pickerIndex,
+            pip.preview.takeIf { pip.channel == null },
+            (if (chatSize.isSide) chatSize else ChatSize.NORMAL).widthDp.dp,
+        )
+    }
 }
 
 @OptIn(UnstableApi::class)
@@ -442,6 +495,7 @@ internal fun PreviewSurface(exo: ExoPlayer) {
 }
 
 private const val CONTROLS_IDLE_MS = 5_000L
+private const val PREVIEW_DELAY_MS = 500L
 private const val PIN_OPEN_MS = 8_000L
 private const val SEND_STATUS_MS = 3_000L
 private const val EMOTES_IDLE_MS = 8_000L

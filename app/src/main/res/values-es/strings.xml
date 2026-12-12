@@ -229,4 +229,5 @@
         <item quantity="other">%d minutos</item>
     </plurals>
     <string name="home_channel_live">En vivo ahora</string>
+    <string name="update_toast_hint">Instálala desde Ajustes</string>
 </resources>

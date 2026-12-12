@@ -232,4 +232,5 @@
         <item quantity="other">%d minutes</item>
     </plurals>
     <string name="home_channel_live">Live now</string>
+    <string name="update_toast_hint">Install it from Settings</string>
 </resources>

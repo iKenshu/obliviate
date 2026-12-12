@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.ttvclient.app.ui.LiveBanner
+import io.github.ttvclient.app.ui.UpdateToast
 import io.github.ttvclient.app.ui.PipHost
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -93,6 +94,7 @@ class MainActivity : ComponentActivity() {
         const val POLL_MS = 5 * 60_000L
         const val REFRESH_IDS_MS = 30 * 60_000L
         const val BANNER_MS = 7_000L
+        const val UPDATE_TOAST_MS = 8_000L
     }
 
     private val chatBudget = AnimationBudget(max = Int.MAX_VALUE)
@@ -146,6 +148,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
             BackHandler(enabled = dest.back != null) { dest.back?.let { dest = it } }
+
+            var newVersion by remember { mutableStateOf<String?>(null) }
+            // A failed check stays silent here; Settings reports it.
+            LaunchedEffect(Unit) { newVersion = runCatching { app.updater.check()?.tag }.getOrNull() }
+            val browsing = dest == Dest.Following
+            LaunchedEffect(newVersion, browsing) {
+                if (newVersion != null && browsing) {
+                    delay(UPDATE_TOAST_MS)
+                    newVersion = null
+                }
+            }
 
             var banner by remember { mutableStateOf<io.github.ttvclient.api.LiveChannel?>(null) }
             val watching by rememberUpdatedState((dest as? Dest.Player)?.channel)
@@ -284,6 +297,9 @@ class MainActivity : ComponentActivity() {
                             onSwap = { to -> dest = Dest.Player(to, back = d.back, pip = d.channel) },
                             onVideos = { ref -> dest = Dest.Channel(ref, back = d.back ?: Dest.Following) })
                     }
+                }
+                newVersion?.takeIf { browsing }?.let {
+                    UpdateToast(it, Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 27.dp))
                 }
                 banner?.let {
                     val playing = dest is Dest.Player || dest is Dest.Vod || dest is Dest.Clip

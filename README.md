@@ -41,7 +41,7 @@ Open the app, press OK and watch the stream with chat beside it. All from the re
 
 ## Install
 
-On your Android TV, install the [Downloader](https://www.aftvnews.com/downloader/) app, allow it to install unknown apps, and enter this address:
+On your Android TV, install the [Downloader](https://www.aftvnews.com/downloader/) app, allow it to install unknown apps, and enter the code **9055834**, or this address:
 
 ```
 https://github.com/iKenshu/obliviate/releases/latest/download/obliviate.apk

@@ -77,8 +77,19 @@ data class HypeTrain(
 enum class TrainKind { REGULAR, GOLDEN, TREASURE }
 
 /** What a channel is running right now: at most one poll, one prediction and one hype train. */
-data class ChannelActivity(val poll: Poll? = null, val prediction: Prediction? = null, val train: HypeTrain? = null) {
+data class ChannelActivity(
+    val poll: Poll? = null,
+    val prediction: Prediction? = null,
+    val train: HypeTrain? = null,
+    /** A locked prediction taken off screen while it waits for its result. */
+    val hiddenPredictionId: String? = null,
+) {
     val isEmpty: Boolean get() = poll == null && prediction == null && train == null
+
+    /** Takes the locked prediction [id] off screen; its result still shows when published. */
+    fun hideLocked(id: String): ChannelActivity =
+        if (prediction?.id == id && prediction.status == PredictionStatus.LOCKED) copy(prediction = null, hiddenPredictionId = id)
+        else this
 }
 
 sealed interface ActivityUpdate {
@@ -90,8 +101,12 @@ sealed interface ActivityUpdate {
 /** Applies [u] to the current state. A poll that was archived, or a canceled prediction, disappears. */
 fun ChannelActivity.apply(u: ActivityUpdate): ChannelActivity = when (u) {
     is ActivityUpdate.PollUpdate -> copy(poll = if (u.archived) null else u.poll)
-    is ActivityUpdate.PredictionUpdate ->
-        copy(prediction = if (u.prediction.status == PredictionStatus.CANCELED) null else u.prediction)
+    is ActivityUpdate.PredictionUpdate -> {
+        val p = u.prediction
+        val gone = p.status == PredictionStatus.CANCELED ||
+            (p.status == PredictionStatus.LOCKED && p.id == hiddenPredictionId)
+        copy(prediction = if (gone) null else p)
+    }
     // Progress messages carry no deadline: keep the one the train started with.
     is ActivityUpdate.TrainUpdate ->
         copy(

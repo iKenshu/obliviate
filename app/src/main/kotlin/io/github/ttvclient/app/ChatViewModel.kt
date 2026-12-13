@@ -175,6 +175,11 @@ class ChatViewModel(
 
     private val rawPin = MutableStateFlow<PinnedMessage?>(null)
     private var pinJob: Job? = null
+    /** The pin the viewer dismissed; a different pin shows again. */
+    private val dismissedPin = MutableStateFlow<PinnedMessage?>(null)
+    val pinHidden: StateFlow<Boolean> = combine(rawPin, dismissedPin) { p, d -> p != null && p == d }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun setPinHidden(hidden: Boolean) { dismissedPin.value = if (hidden) rawPin.value else null }
     val pin: StateFlow<UiPin?> = combine(rawPin, emotes.map) { p, map -> p?.toUi(map) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -208,9 +213,17 @@ class ChatViewModel(
                 val wait = when (p.status) {
                     PredictionStatus.RESOLVED -> RESULT_MS
                     PredictionStatus.ACTIVE -> p.locksAtMs?.let { it - System.currentTimeMillis() + OVERDUE_MS * 6 } ?: return
-                    else -> return
+                    PredictionStatus.LOCKED -> LOCKED_MS
+                    PredictionStatus.CANCELED -> return
                 }
-                viewModelScope.launch { delay(wait.coerceAtLeast(0)); _activity.update { if (it.prediction?.let { x -> x.id == p.id && x.status == p.status } == true) it.copy(prediction = null) else it } }
+                viewModelScope.launch {
+                    delay(wait.coerceAtLeast(0))
+                    _activity.update {
+                        if (p.status == PredictionStatus.LOCKED) it.hideLocked(p.id)
+                        else if (it.prediction?.let { x -> x.id == p.id && x.status == p.status } == true) it.copy(prediction = null)
+                        else it
+                    }
+                }
             }
             is ActivityUpdate.TrainUpdate -> {
                 val t = u.train
@@ -362,6 +375,7 @@ class ChatViewModel(
         private const val SOURCE_WAIT_MS = 1_500L
         private const val RESULT_MS = 20_000L
         private const val OVERDUE_MS = 30_000L
+        private const val LOCKED_MS = 30_000L
         const val FLUSH_INTERVAL_MS = 120L
     }
 }

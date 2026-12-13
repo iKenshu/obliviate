@@ -66,6 +66,16 @@ class ChannelActivityTest {
         assertTrue(s.isEmpty)
     }
 
+    @Test fun `a hidden locked prediction stays hidden until its result`() {
+        fun parsed(status: String, winner: String? = null) = ChannelActivityFeed.parse(prediction(status, winner))!!
+        val active = ChannelActivity().apply(parsed("ACTIVE"))
+        assertEquals(active, active.hideLocked("e1"))
+        val hidden = active.apply(parsed("LOCKED")).hideLocked("e1")
+        assertNull(hidden.prediction)
+        assertNull(hidden.apply(parsed("RESOLVE_PENDING")).prediction)
+        assertEquals("o2", hidden.apply(parsed("RESOLVED", "o2")).prediction?.winningOutcomeId)
+    }
+
     private fun train(type: String, data: String) = msg("hype-train-events-v2.1", """{"type":"$type","data":$data}""")
 
     @Test fun `hype train start, progress, end and ignored types`() {

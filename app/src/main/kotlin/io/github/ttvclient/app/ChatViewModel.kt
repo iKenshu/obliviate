@@ -261,7 +261,9 @@ class ChatViewModel(
                         if (source == null || source in list) list
                         else if (foreignId == null) listOf(source) + list else list + source
                     }
-                    val ui = ev.message.toUi(emotes.map.value, foreignId?.let { badges.sourceMap(it) } ?: badges.map.value, source, originId)
+                    val current = emotes.map.value
+                    val map = if (originId == null) current else current.shared(foreignId?.let { sharedEmotes[it] }, sharedEmotes.values)
+                    val ui = ev.message.toUi(map, foreignId?.let { badges.sourceMap(it) } ?: badges.map.value, source, originId)
                     if (ui.segments.isNotEmpty() || ui.gifUrls.isNotEmpty() || ui.highlight != null) incoming += ui
                 }
                 is ChatEvent.ClearChat -> {
@@ -294,14 +296,19 @@ class ChatViewModel(
 
     private val sources = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<SourceChannel?>>()
 
+    /** Channel emotes of the other Shared Chat participants, by room id. */
+    private val sharedEmotes = java.util.concurrent.ConcurrentHashMap<String, Map<String, Emote>>()
+
     private suspend fun sourceOf(roomId: String): SourceChannel? {
         val lookup = sourceChannel ?: return null
         val d = sources.computeIfAbsent(roomId) {
             CompletableDeferred<SourceChannel?>().also { d ->
                 viewModelScope.launch(Dispatchers.IO) {
                     val badgesJob = launch { badges.loadSource(roomId) }
+                    val emotesJob = launch { if (roomId != this@ChatViewModel.roomId.value) sharedEmotes[roomId] = emotes.fetchChannel(roomId) }
                     val found = runCatching { lookup(roomId) }.getOrNull()
                     badgesJob.join()
+                    emotesJob.join()
                     d.complete(found)
                 }
             }

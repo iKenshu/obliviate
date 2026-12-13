@@ -19,8 +19,16 @@ import okhttp3.OkHttpClient
 class EmoteMap(
     val global: Map<String, Emote> = emptyMap(),
     val channel: Map<String, Emote> = emptyMap(),
+    private val fallbacks: List<Map<String, Emote>> = emptyList(),
 ) {
-    operator fun get(code: String): Emote? = channel[code] ?: global[code]
+    operator fun get(code: String): Emote? = channel[code] ?: fallbacks.firstNotNullOfOrNull { it[code] } ?: global[code]
+
+    /**
+     * Shared Chat: everyone's channel emotes work, as on the web. [sender]'s win for messages from
+     * its room (null for this room's own), then this channel's, then the [others].
+     */
+    fun shared(sender: Map<String, Emote>?, others: Collection<Map<String, Emote>>) =
+        EmoteMap(global, sender ?: channel, listOfNotNull(channel.takeIf { sender != null }) + others)
 
     val all: List<Emote> get() = channel.values + global.values.filter { it.code !in channel }
 
@@ -82,6 +90,17 @@ class EmoteRepository(
             channelEmotesByProvider[EmoteProvider.SEVENTV] = sevenTvEmotes
             publishChannel()
         }
+    }
+
+    /** Another room's channel emotes, without touching the open channel's [map]. No live updates. */
+    suspend fun fetchChannel(twitchUserId: String): Map<String, Emote> = coroutineScope {
+        fun fetch(block: suspend () -> List<Emote>) = async {
+            runCatching { block() }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else emptyList() }
+        }
+        val s = fetch { seventv.channel(twitchUserId).emotes }
+        val b = fetch { bttv.channel(twitchUserId) }
+        val f = fetch { ffz.channel(twitchUserId) }
+        EmoteMap.merge(f.await(), b.await(), s.await())
     }
 
     /**

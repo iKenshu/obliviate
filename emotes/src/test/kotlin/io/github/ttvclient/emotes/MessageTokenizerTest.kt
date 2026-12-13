@@ -62,4 +62,20 @@ class MessageTokenizerTest {
     @Test fun lookupIsCaseSensitive() {
         assertEquals(listOf(Text("peped")), MessageTokenizer.tokenize("peped", emptyList(), map))
     }
+
+    @Test fun sharedChatLooksUpTheSenderThenThisChannelThenTheOthers() {
+        fun emote(id: String, code: String) = pepeD.copy(id = id, code = code)
+        val here = EmoteMap(channel = EmoteMap.merge(listOf(emote("here", "Both"), emote("h", "OnlyHere"))))
+        val sender = EmoteMap.merge(listOf(emote("sender", "Both")))
+        val third = EmoteMap.merge(listOf(emote("t", "OnlyThird")))
+
+        val fromSender = here.shared(sender, listOf(sender, third))
+        assertEquals("sender", fromSender["Both"]?.id)
+        assertEquals("h", fromSender["OnlyHere"]?.id)
+        assertEquals("t", fromSender["OnlyThird"]?.id)
+
+        val fromHere = here.shared(null, listOf(sender, third))
+        assertEquals("here", fromHere["Both"]?.id)
+        assertEquals("t", fromHere["OnlyThird"]?.id)
+    }
 }

@@ -85,7 +85,8 @@ fun PlayerScreen(
     val source by player.sourceQuality.collectAsStateWithLifecycle()
     val sleep by Sleep.timer.collectAsStateWithLifecycle()
     val chatSize by player.chatSize.collectAsStateWithLifecycle()
-    val pin = channelPin.takeUnless { chatSize.isOverlay }
+    val pinHidden by chat.pinHidden.collectAsStateWithLifecycle()
+    val pin = channelPin.takeUnless { chatSize.isOverlay || pinHidden }
     val chatText by player.chatText.collectAsStateWithLifecycle()
     val paused by player.paused.collectAsStateWithLifecycle()
     val channelEmotes by chat.emoteMap.collectAsStateWithLifecycle()
@@ -211,7 +212,9 @@ fun PlayerScreen(
     ) + listOfNotNull(
         if (chat.canSend) Control(ControlKind.Emotes, Icons.Emote, t(R.string.send_emote)) else null,
         if (chat.canSend) Control(ControlKind.Voice, Icons.Mic, t(R.string.dictate)) else null,
-    ) + listOfNotNull(if (pin != null) Control(ControlKind.Pin, Icons.Pin, t(R.string.pinned_message), on = pinOpen) else null)
+    ) + listOfNotNull(
+        if (channelPin != null && !chatSize.isOverlay) Control(ControlKind.Pin, Icons.Pin, t(R.string.pinned_message), on = !pinHidden) else null,
+    )
     LaunchedEffect(controls.size) { if (focused > controls.lastIndex) focused = controls.lastIndex }
     fun choose(control: ControlKind, choice: Int) = when (control) {
         ControlKind.Quality -> player.setQuality(if (choice == 0) null else qualities[choice - 1])
@@ -234,7 +237,7 @@ fun PlayerScreen(
             c.kind == ControlKind.SecondChannel -> { switching = false; pickerOpen = true }
             c.kind == ControlKind.Voice -> { showControls = false; voice.start() }
             c.kind == ControlKind.Emotes -> { emoteIndex = 0; emotesOpen = true }
-            else -> { pinOpen = !pinOpen; pinTouched++ }
+            c.kind == ControlKind.Pin -> chat.setPinHidden(!pinHidden)
         }
     }
 

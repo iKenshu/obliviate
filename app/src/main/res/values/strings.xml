@@ -91,6 +91,8 @@
     <string name="go_live">Go live</string>
     <string name="you_are_live">You\'re live</string>
     <string name="quality">Quality</string>
+    <string name="audio_only">Audio only</string>
+    <string name="audio_only_hint">Video is off. Press OK on the headphones to bring it back.</string>
     <string name="chat">Chat</string>
     <string name="chat_text">Chat text</string>
     <string name="stats">Stats</string>

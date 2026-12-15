@@ -87,6 +87,8 @@
     <string name="pause">Pausar</string>
     <string name="go_live">Ir al vivo</string>
     <string name="you_are_live">Estás en vivo</string>
+    <string name="audio_only">Solo audio</string>
+    <string name="audio_only_hint">El video está apagado. Pulsa OK en los audífonos para recuperarlo.</string>
     <string name="quality">Calidad</string>
     <string name="chat">Chat</string>
     <string name="chat_text">Texto del chat</string>

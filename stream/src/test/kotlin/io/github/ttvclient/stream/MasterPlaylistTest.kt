@@ -32,6 +32,15 @@ class MasterPlaylistTest {
         assertNull(v[2].frameRate)
     }
 
+    @Test fun audioOnlyKeepsJustThatRendition() {
+        val out = MasterPlaylist.audioOnly(sample)
+        assertEquals(listOf("audio_only"), MasterPlaylist.parse(out).map { it.name })
+        assertTrue("#EXT-X-TWITCH-INFO" in out)
+        assertTrue("chunked" !in out && "720p60" !in out)
+        val noAudio = sample.lines().filterNot { "audio_only" in it }.joinToString("\n")
+        assertEquals(noAudio, MasterPlaylist.audioOnly(noAudio))
+    }
+
     @Test fun usherUrlCarriesTokenAndChannel() {
         val url = TwitchStreamClient(okhttp3.OkHttpClient())
             .masterPlaylistUrl("Caedrel", PlaybackToken(value = """{"a":1}""", signature = "sig123"))

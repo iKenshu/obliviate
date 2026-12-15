@@ -344,6 +344,7 @@ class MainActivity : ComponentActivity() {
             saveYouTube = { AppSettings(app).setYouTube(d.channel, it) },
         ) }
         val player = if (d.chatOnly) null else viewModel { PlayerViewModel(app, app.http, d.channel, maxHeight) }
+        LaunchedEffect(player) { vm.holdFor = player?.let { p -> p::chatHoldMs } }
         val monitor = remember {
             PerfMonitor {
                 val p = player?.stats?.value

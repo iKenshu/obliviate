@@ -49,6 +49,16 @@ class PlayerOptions(context: Context, private val player: ExoPlayer) {
         prefs.chatText = v
     }
 
+    /** Not remembered between channels: a stream that opens with no picture would look broken. */
+    private val _audioOnly = MutableStateFlow(false)
+    val audioOnly: StateFlow<Boolean> = _audioOnly.asStateFlow()
+
+    fun toggleAudioOnly() {
+        _audioOnly.value = !_audioOnly.value
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, _audioOnly.value).build()
+    }
+
     fun setQuality(q: Quality?) {
         _quality.value = q
         prefs.quality = q

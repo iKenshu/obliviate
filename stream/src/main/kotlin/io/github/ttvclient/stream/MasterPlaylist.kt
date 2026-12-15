@@ -14,6 +14,32 @@ data class Variant(
 }
 
 object MasterPlaylist {
+    private const val AUDIO_ONLY = "audio_only"
+
+    /**
+     * [text] with only the audio-only rendition, so the player fetches no video at all.
+     * Unchanged when the playlist has none.
+     */
+    fun audioOnly(text: String): String {
+        if (parse(text).none { it.isAudioOnly }) return text
+        val lines = text.lines()
+        val out = ArrayList<String>()
+        var i = 0
+        while (i < lines.size) {
+            val line = lines[i].trim()
+            when {
+                line.startsWith("#EXT-X-MEDIA:") -> if ("GROUP-ID=\"$AUDIO_ONLY\"" in line) out += lines[i]
+                line.startsWith("#EXT-X-STREAM-INF:") -> {
+                    if ("VIDEO=\"$AUDIO_ONLY\"" in line) { out += lines[i]; lines.getOrNull(i + 1)?.let { out += it } }
+                    i++ // its URL
+                }
+                else -> out += lines[i]
+            }
+            i++
+        }
+        return out.joinToString("\n")
+    }
+
     private val attr = Regex("""([A-Z0-9-]+)=("[^"]*"|[^,]*)""")
 
     private fun attrs(line: String): Map<String, String> =

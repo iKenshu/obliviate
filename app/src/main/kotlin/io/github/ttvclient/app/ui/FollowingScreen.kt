@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntOffset
@@ -442,7 +443,8 @@ internal fun LiveCard(
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 0.97f),
     ) {
         Box(
-            Modifier.fillMaxWidth().background(Color.Black).then(
+            // The zoomed preview texture is larger than the box and would otherwise paint over the info row.
+            Modifier.fillMaxWidth().background(Color.Black).clipToBounds().then(
                 if (size == CardSize.Regular) Modifier.aspectRatio(16f / 9f) else Modifier.weight(1f),
             ),
         ) {
@@ -471,7 +473,18 @@ internal fun LiveCard(
                 Text(viewers(c.viewerCount), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+          if (c.profileImageUrl != null) {
+            AsyncImage(
+                model = c.profileImageUrl,
+                contentDescription = null,
+                modifier = Modifier.size(if (size == CardSize.Lead) 44.dp else if (size == CardSize.Compact) 32.dp else 40.dp)
+                    .clip(CircleShape).background(PanelRaised),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.width(12.dp))
+          }
+          Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     c.displayName, Modifier.weight(1f, fill = false),
@@ -494,6 +507,7 @@ internal fun LiveCard(
                 color = if (focused) Ink else Ink.copy(alpha = 0.8f),
                 fontSize = 13.sp, minLines = 2, maxLines = if (size == CardSize.Lead) 3 else 2, overflow = TextOverflow.Ellipsis,
             )
+          }
         }
     }
 }

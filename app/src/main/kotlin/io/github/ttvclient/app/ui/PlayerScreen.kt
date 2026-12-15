@@ -12,6 +12,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -45,6 +46,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -82,6 +84,7 @@ fun PlayerScreen(
     val sharedChat by chat.sharedChat.collectAsStateWithLifecycle()
     val qualities by player.qualities.collectAsStateWithLifecycle()
     val quality by player.quality.collectAsStateWithLifecycle()
+    val audioOnly by player.audioOnly.collectAsStateWithLifecycle()
     val source by player.sourceQuality.collectAsStateWithLifecycle()
     val sleep by Sleep.timer.collectAsStateWithLifecycle()
     val chatSize by player.chatSize.collectAsStateWithLifecycle()
@@ -195,6 +198,7 @@ fun PlayerScreen(
         Control(ControlKind.Quality, Icons.Quality, t(R.string.quality), quality?.label ?: t(R.string.auto), listOf(t(R.string.automatic)) + qualities.map { if (it == source) t(R.string.quality_source, it.label) else it.label }, qualityIndex),
         Control(ControlKind.ChatSize, Icons.Chat, t(R.string.chat), chatSize.label, ChatSize.entries.map { it.label }, chatSize.ordinal),
         Control(ControlKind.ChatText, Icons.TextSize, t(R.string.chat_text), chatText.label, ChatText.entries.map { it.label }, chatText.ordinal),
+        Control(ControlKind.AudioOnly, Icons.Headphones, t(R.string.audio_only), on = audioOnly),
         Control(ControlKind.Stats, Icons.Stats, t(R.string.stats), on = showHud),
         sleepControl(sleep),
     ) + listOfNotNull(
@@ -231,6 +235,7 @@ fun PlayerScreen(
             c.choices.isNotEmpty() -> menuIndex = c.selected.coerceAtLeast(0)
             c.kind == ControlKind.PlayPause -> player.togglePause()
             c.kind == ControlKind.GoLive -> player.goLive()
+            c.kind == ControlKind.AudioOnly -> player.toggleAudioOnly()
             c.kind == ControlKind.Stats -> showHud = !showHud
             c.kind == ControlKind.Videos -> onVideos?.invoke()
             c.kind == ControlKind.YouTube -> linkingYouTube = true
@@ -350,6 +355,14 @@ fun PlayerScreen(
     ) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
             VideoSurface(player.player)
+            if (audioOnly) Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(Icons.Headphones, null, Modifier.size(56.dp), alpha = 0.6f)
+                    Spacer(Modifier.height(12.dp))
+                    Text(t(R.string.audio_only), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(t(R.string.audio_only_hint), color = Muted, fontSize = 15.sp)
+                }
+            }
             if (pip?.channel != null) PipWindow(
                 pip.channel, pip.preview,
                 Modifier.align(Alignment.TopEnd).padding(top = 27.dp, end = 32.dp).width(352.dp).height(198.dp),

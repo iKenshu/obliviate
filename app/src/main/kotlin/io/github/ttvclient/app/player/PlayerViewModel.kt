@@ -39,6 +39,7 @@ import io.github.ttvclient.stream.CatchUpSpeed
 import io.github.ttvclient.stream.ClockSkew
 import io.github.ttvclient.stream.BackgroundBackupPlaylist
 import io.github.ttvclient.stream.LowLatencyPlaylist
+import io.github.ttvclient.stream.MasterPlaylist
 import io.github.ttvclient.stream.StreamOfflineException
 import io.github.ttvclient.stream.TwitchBackupPlaylist
 import io.github.ttvclient.stream.TwitchStreamClient
@@ -145,6 +146,13 @@ class PlayerViewModel(
     val sourceQuality: StateFlow<Quality?> get() = options.source
     val chatSize: StateFlow<ChatSize> get() = options.chatSize
     val chatText: StateFlow<ChatText> get() = options.chatText
+    val audioOnly: StateFlow<Boolean> get() = options.audioOnly
+    /** Reloads: the audio-only rendition only exists in a master playlist cut down to it. */
+    fun toggleAudioOnly() {
+        options.toggleAudioOnly()
+        playlists.audioOnly = options.audioOnly.value
+        load(retryDelayMs = 0)
+    }
     fun setQuality(q: Quality?) = options.setQuality(q)
     fun setChatSize(v: ChatSize) = options.setChatSize(v)
     fun toggleChat() = options.toggleChat()
@@ -424,6 +432,17 @@ class PlayerViewModel(
         return if (start == C.TIME_UNSET) null else start + player.currentPosition - playlists.clockSkewMs
     }
 
+    /**
+     * How long chat should hold a message sent at [sentAtMs] (Twitch clock) so it appears when the
+     * picture reaches that moment. The video shows Twitch's present minus [PlayerStats.liveOffsetMs],
+     * and the TV clock runs [ClockSkew] ahead of Twitch's.
+     */
+    fun chatHoldMs(sentAtMs: Long): Long {
+        val s = _stats.value
+        if (_paused.value || s.status != "playing") return 0
+        return (sentAtMs + playlists.clockSkewMs + s.liveOffsetMs - System.currentTimeMillis()).coerceIn(0, MAX_CHAT_HOLD_MS)
+    }
+
     private inline fun update(f: (PlayerStats) -> PlayerStats) { _stats.value = f(_stats.value) }
 
     override fun onCleared() {
@@ -440,6 +459,9 @@ class PlayerViewModel(
         private const val GO_LIVE_SLACK_MS = 1_500L
 
         const val SHOW_BEHIND_MS = 1_000L
+
+        /** A stalled or spiking offset must not strand chat for long. */
+        private const val MAX_CHAT_HOLD_MS = 6_000L
 
         private const val AUTO_SKIP_THRESHOLD_MS = 10_000L
         private const val AUTO_SKIP_AFTER_MS = 3_000L
@@ -494,6 +516,8 @@ private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) :
     private var dumpedAds = 0
     private var lastAdAt = 0L
 
+    @Volatile var audioOnly = false
+
     @Volatile var clockSkewMs = 0L
         private set
 
@@ -503,7 +527,8 @@ private class TwitchLowLatencyParserFactory(private val ads: AdPlaylistFilter) :
             clockSkewMs = ClockSkew.fromMaster(raw, System.currentTimeMillis()) ?: 0
             Log.i("PerfHud", "clock_skew_ms=$clockSkewMs")
         }
-        val text = ClockSkew.shift(LowLatencyPlaylist.rewrite(ads.filter(raw)), clockSkewMs)
+        val shifted = ClockSkew.shift(LowLatencyPlaylist.rewrite(ads.filter(raw)), clockSkewMs)
+        val text = if (audioOnly && "#EXT-X-STREAM-INF" in shifted) MasterPlaylist.audioOnly(shifted) else shifted
         if (BuildConfig.DEBUG) {
             dumpIfShrunk(raw, text)
             if (ads.inAdBreak && dumpedAds++ < 3) Log.w("PlaylistDump", "AD IN:\n${summary(raw)}\nAD OUT:\n${summary(text)}")

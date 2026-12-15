@@ -40,7 +40,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import android.util.Log
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -114,7 +113,7 @@ class ChatViewModel(
                     YouTubeEvent.Failed -> _sendStatus.value = t(R.string.yt_read_failed)
                     is YouTubeEvent.Message -> {
                         counter.incrementAndGet()
-                        incoming += Held(ev.toUi(emotes.map.value), 0)
+                        incoming += ev.toUi(emotes.map.value)
                     }
                     is YouTubeEvent.Deleted -> removals.add { m: UiMessage -> m.id == YOUTUBE + ev.id }
                     is YouTubeEvent.AuthorRemoved -> removals.add { m: UiMessage -> m.userId == YOUTUBE + ev.authorId }
@@ -192,15 +191,7 @@ class ChatViewModel(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /**
-     * How long to hold a message sent at the given Twitch time so it shows when the video reaches that
-     * moment; set by the live player, null elsewhere (chat-only, VODs). Read off the main thread.
-     */
-    @Volatile var holdFor: ((sentAtMs: Long) -> Long)? = null
-
-    private class Held(val message: UiMessage, val showAtMs: Long)
-
-    private val incoming = ConcurrentLinkedQueue<Held>()
+    private val incoming = ConcurrentLinkedQueue<UiMessage>()
     private val removals = ConcurrentLinkedQueue<(UiMessage) -> Boolean>()
     private val counter = AtomicInteger()
 
@@ -294,11 +285,7 @@ class ChatViewModel(
                         else if (foreignId == null) listOf(source) + list else list + source
                     }
                     val ui = ev.message.toUi(mapFor(originId, foreignId), foreignId?.let { badges.sourceMap(it) } ?: badges.map.value, source, originId, foreignId)
-                    if (ui.segments.isNotEmpty() || ui.gifUrls.isNotEmpty() || ui.highlight != null) {
-                        val hold = holdFor?.invoke(ev.message.timestampMs) ?: 0
-                        if (BuildConfig.DEBUG) Log.i("ChatSync", "irc_delay_ms=${System.currentTimeMillis() - ev.message.timestampMs} hold_ms=$hold")
-                        incoming += Held(ui, System.currentTimeMillis() + hold)
-                    }
+                    if (ui.segments.isNotEmpty() || ui.gifUrls.isNotEmpty() || ui.highlight != null) incoming += ui
                 }
                 is ChatEvent.ClearChat -> {
                     val target = ev.userId
@@ -321,12 +308,8 @@ class ChatViewModel(
                 val pred = removals.poll() ?: break
                 changed = buffer.removeAll(pred) || changed
             }
-            // In arrival order: a message that is not due yet holds back the ones behind it.
-            val now = System.currentTimeMillis()
             while (true) {
-                val next = incoming.peek() ?: break
-                if (next.showAtMs > now) break
-                buffer.addLast(incoming.poll().message)
+                buffer.addLast(incoming.poll() ?: break)
                 changed = true
             }
             while (buffer.size > MAX_MESSAGES) buffer.removeFirst()

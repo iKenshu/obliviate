@@ -52,7 +52,6 @@ fun SettingsScreen(settings: AppSettings, progress: VodProgress, updater: Update
     var showResume by remember { mutableStateOf(settings.showResume) }
     var language by remember { mutableStateOf(settings.language) }
     var highQuality by remember { mutableStateOf(settings.highQuality) }
-    var chatSync by remember { mutableStateOf(settings.chatSync) }
     var saved by remember { mutableIntStateOf(progress.count()) }
     var update by remember { mutableStateOf<UpdateState>(UpdateState.Checking) }
     val scope = rememberCoroutineScope()
@@ -104,14 +103,6 @@ fun SettingsScreen(settings: AppSettings, progress: VodProgress, updater: Update
             ) {
                 highQuality = !highQuality
                 settings.highQuality = highQuality
-            }
-            SettingRow(
-                title = t(R.string.settings_chat_sync),
-                detail = t(R.string.settings_chat_sync_detail),
-                value = if (chatSync) t(R.string.yes) else t(R.string.no),
-            ) {
-                chatSync = !chatSync
-                settings.chatSync = chatSync
             }
             val state = update
             SettingRow(

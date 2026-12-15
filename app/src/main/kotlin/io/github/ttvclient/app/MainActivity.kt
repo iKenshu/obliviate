@@ -344,10 +344,6 @@ class MainActivity : ComponentActivity() {
             saveYouTube = { AppSettings(app).setYouTube(d.channel, it) },
         ) }
         val player = if (d.chatOnly) null else viewModel { PlayerViewModel(app, app.http, d.channel, maxHeight) }
-        LaunchedEffect(player) { vm.holdFor = player?.let { p ->
-            // Always measured, so the HUD shows what sync would do even when it is off.
-            { sentAt -> p.chatHoldMs(sentAt).takeIf { AppSettings(app).chatSync } ?: 0L }
-        } }
         val monitor = remember {
             PerfMonitor {
                 val p = player?.stats?.value

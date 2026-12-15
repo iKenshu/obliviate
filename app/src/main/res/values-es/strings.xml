@@ -216,8 +216,6 @@
         <item quantity="one">%d video guardado en esta TV.</item>
         <item quantity="other">%d videos guardados en esta TV.</item>
     </plurals>
-    <string name="settings_chat_sync">Sincronizar chat con el video</string>
-    <string name="settings_chat_sync_detail">Retiene el chat lo que tarda el video, para que los mensajes salgan cuando ves lo que comentan. Desactívala para ver el chat apenas llega.</string>
     <string name="settings_high_quality">Calidad alta (HEVC/AV1)</string>
     <string name="settings_high_quality_detail">Usa HEVC/AV1 cuando el canal lo envía. Desactívala si el video se traba.</string>
     <string name="quality_source">%1$s (fuente)</string>

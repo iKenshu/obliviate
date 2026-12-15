@@ -83,9 +83,7 @@ The rules applied, how to measure on a real TV with `scripts/perf.sh` and the ve
 ### Known limitations
 
 - Latency: Twitch playlists carry no `EXT-X-SERVER-CONTROL` and ExoPlayer ignores `#EXT-X-TWITCH-PREFETCH`; real low latency (~2 s) would need support for those segments.
-- Messages that arrive before the channel's emotes finish loading are not tokenized again (this also affects recent history).
 - 7TV badges show up from each user's second message (they are looked up per user).
-- No 7TV WebSocket (EventAPI): live emote changes don't show until the channel is reopened.
 - FFZ effect modifiers (`ffzHyper`, `ffzSpin`…) are ignored.
 - Home cards don't show the channel avatar.
 - Animated WebP on Android 7–8 (API 24–27) is shown static.

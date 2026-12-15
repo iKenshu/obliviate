@@ -219,6 +219,8 @@
         <item quantity="one">%d video saved on this TV.</item>
         <item quantity="other">%d videos saved on this TV.</item>
     </plurals>
+    <string name="settings_chat_sync">Sync chat with video</string>
+    <string name="settings_chat_sync_detail">Holds chat back by the video\'s delay so messages show when you see the moment they react to. Turn it off to see chat as it arrives.</string>
     <string name="settings_high_quality">High quality (HEVC/AV1)</string>
     <string name="settings_high_quality_detail">Uses HEVC/AV1 when the channel sends it. Turn it off if the video stutters.</string>
     <string name="quality_source">%1$s (source)</string>

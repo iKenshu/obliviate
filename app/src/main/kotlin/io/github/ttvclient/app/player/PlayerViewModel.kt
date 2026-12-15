@@ -65,6 +65,9 @@ data class PlayerStats(
     val adSegmentsRemoved: Long = 0,
     val adSegmentsReplaced: Long = 0,
     val tailRegressions: Long = 0,
+    /** Last chat message: how long it was held, and how long it took to reach the TV (clock-corrected). */
+    val chatHoldMs: Long = 0,
+    val chatArrivalMs: Long = 0,
 )
 
 @OptIn(UnstableApi::class)
@@ -369,6 +372,8 @@ class PlayerViewModel(
                         adSegmentsRemoved = ads.removedSegments,
                         adSegmentsReplaced = ads.replacedSegments,
                         tailRegressions = ads.tailRegressions,
+                        chatHoldMs = lastChatHoldMs,
+                        chatArrivalMs = lastChatArrivalMs,
                     )
                 }
             }
@@ -437,10 +442,17 @@ class PlayerViewModel(
      * picture reaches that moment. The video shows Twitch's present minus [PlayerStats.liveOffsetMs],
      * and the TV clock runs [ClockSkew] ahead of Twitch's.
      */
+    @Volatile private var lastChatHoldMs = 0L
+    @Volatile private var lastChatArrivalMs = 0L
+
     fun chatHoldMs(sentAtMs: Long): Long {
         val s = _stats.value
-        if (_paused.value || s.status != "playing") return 0
-        return (sentAtMs + playlists.clockSkewMs + s.liveOffsetMs - System.currentTimeMillis()).coerceIn(0, MAX_CHAT_HOLD_MS)
+        val now = System.currentTimeMillis()
+        lastChatArrivalMs = now - playlists.clockSkewMs - sentAtMs
+        val hold = if (_paused.value || s.status != "playing") 0
+        else (sentAtMs + playlists.clockSkewMs + s.liveOffsetMs - now).coerceIn(0, MAX_CHAT_HOLD_MS)
+        lastChatHoldMs = hold
+        return hold
     }
 
     private inline fun update(f: (PlayerStats) -> PlayerStats) { _stats.value = f(_stats.value) }

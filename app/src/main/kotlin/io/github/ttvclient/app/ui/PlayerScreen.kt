@@ -534,9 +534,9 @@ private fun Hud(channel: String, s: PlayerStats, perf: PerfSample, modifier: Mod
     ) {
         Text("#$channel · ${s.status}", color = Color.White, fontSize = 14.sp)
         Text(
-            "%s · %s\ndropped %d · stalls %d · buffer %.1fs · live -%.1fs · ads %d/%d%s\nCPU %.0f%% (/%d) · PSS %.0f MB · heap %.0f · native %.0f · %d fps · jank %d".format(
+            "%s · %s\nchat hold %.1fs · chat arrives %.2fs after sent · video behind %.1fs\ndropped %d · stalls %d · buffer %.1fs · live -%.1fs · ads %d/%d%s\nCPU %.0f%% (/%d) · PSS %.0f MB · heap %.0f · native %.0f · %d fps · jank %d".format(
                 java.util.Locale.US,
-                s.video, s.decoder, s.droppedFrames, s.rebuffers, s.bufferMs / 1000f, s.liveOffsetMs / 1000f,
+                s.video, s.decoder, s.chatHoldMs / 1000f, s.chatArrivalMs / 1000f, s.liveOffsetMs / 1000f, s.droppedFrames, s.rebuffers, s.bufferMs / 1000f, s.liveOffsetMs / 1000f,
                 s.adSegmentsReplaced, s.adSegmentsRemoved, if (s.adBreak) " (now)" else "",
                 perf.cpuPercent, perf.cores, perf.pssMb, perf.javaHeapMb, perf.nativeHeapMb, perf.fps, perf.jankFrames,
             ),

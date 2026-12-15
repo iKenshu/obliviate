@@ -16,6 +16,7 @@ import io.github.ttvclient.chat.ChatLinks
 import io.github.ttvclient.chat.ChatMessage
 import io.github.ttvclient.chat.PinnedMessage
 import io.github.ttvclient.chat.TwitchChatClient
+import io.github.ttvclient.chat.TwitchEmoteRange
 import io.github.ttvclient.emotes.BadgeImage
 import io.github.ttvclient.emotes.BadgeMap
 import io.github.ttvclient.emotes.BadgeRepository
@@ -54,7 +55,13 @@ data class UiMessage(
     val gifUrls: List<String> = emptyList(),
     val previewUrl: String? = null,
     val highlight: UiHighlight? = null,
+    /** What it takes to tokenize the text again once more emotes are known; null for messages that never need it. */
+    val raw: RawText? = null,
 )
+
+/** [originId] and [foreignId] are the Shared Chat rooms that pick the emote map, as when the message arrived. */
+@Immutable
+data class RawText(val text: String, val twitchEmotes: List<TwitchEmoteRange>, val originId: String?, val foreignId: String?)
 
 data class SourceChannel(val name: String, val avatarUrl: String?)
 
@@ -274,9 +281,7 @@ class ChatViewModel(
                         if (source == null || source in list) list
                         else if (foreignId == null) listOf(source) + list else list + source
                     }
-                    val current = emotes.map.value
-                    val map = if (originId == null) current else current.shared(foreignId?.let { sharedEmotes[it] }, sharedEmotes.values)
-                    val ui = ev.message.toUi(map, foreignId?.let { badges.sourceMap(it) } ?: badges.map.value, source, originId)
+                    val ui = ev.message.toUi(mapFor(originId, foreignId), foreignId?.let { badges.sourceMap(it) } ?: badges.map.value, source, originId, foreignId)
                     if (ui.segments.isNotEmpty() || ui.gifUrls.isNotEmpty() || ui.highlight != null) incoming += ui
                 }
                 is ChatEvent.ClearChat -> {
@@ -291,6 +296,8 @@ class ChatViewModel(
 
     private suspend fun flushLoop() {
         val buffer = ArrayDeque<UiMessage>(MAX_MESSAGES + 64)
+        var lastMap = emotes.map.value
+        var lastShared = sharedVersion.get()
         while (true) {
             delay(FLUSH_INTERVAL_MS)
             var changed = false
@@ -303,6 +310,21 @@ class ChatViewModel(
                 changed = true
             }
             while (buffer.size > MAX_MESSAGES) buffer.removeFirst()
+            val map = emotes.map.value
+            val shared = sharedVersion.get()
+            if (map !== lastMap || shared != lastShared) {
+                lastMap = map
+                lastShared = shared
+                for (i in buffer.indices) {
+                    val m = buffer[i]
+                    val r = m.raw ?: continue
+                    val segments = MessageTokenizer.tokenize(r.text, r.twitchEmotes, mapFor(r.originId, r.foreignId)).trimBlankText()
+                    if (segments != m.segments) {
+                        buffer[i] = m.copy(segments = segments)
+                        changed = true
+                    }
+                }
+            }
             if (changed) _messages.value = buffer.toList()
         }
     }
@@ -311,6 +333,12 @@ class ChatViewModel(
 
     /** Channel emotes of the other Shared Chat participants, by room id. */
     private val sharedEmotes = java.util.concurrent.ConcurrentHashMap<String, Map<String, Emote>>()
+    private val sharedVersion = AtomicInteger()
+
+    private fun mapFor(originId: String?, foreignId: String?): EmoteMap {
+        val current = emotes.map.value
+        return if (originId == null) current else current.shared(foreignId?.let { sharedEmotes[it] }, sharedEmotes.values)
+    }
 
     private suspend fun sourceOf(roomId: String): SourceChannel? {
         val lookup = sourceChannel ?: return null
@@ -318,7 +346,7 @@ class ChatViewModel(
             CompletableDeferred<SourceChannel?>().also { d ->
                 viewModelScope.launch(Dispatchers.IO) {
                     val badgesJob = launch { badges.loadSource(roomId) }
-                    val emotesJob = launch { if (roomId != this@ChatViewModel.roomId.value) sharedEmotes[roomId] = emotes.fetchChannel(roomId) }
+                    val emotesJob = launch { if (roomId != this@ChatViewModel.roomId.value) { sharedEmotes[roomId] = emotes.fetchChannel(roomId); sharedVersion.incrementAndGet() } }
                     val found = runCatching { lookup(roomId) }.getOrNull()
                     badgesJob.join()
                     emotesJob.join()
@@ -329,7 +357,7 @@ class ChatViewModel(
         return if (d.isCompleted) d.getCompleted() else withTimeoutOrNull(SOURCE_WAIT_MS) { d.await() }
     }
 
-    private fun ChatMessage.toUi(map: EmoteMap, badgeMap: BadgeMap, source: SourceChannel? = null, originId: String? = null): UiMessage {
+    private fun ChatMessage.toUi(map: EmoteMap, badgeMap: BadgeMap, source: SourceChannel? = null, originId: String? = null, foreignId: String? = null): UiMessage {
         // Hide the "[Foo GIF by Bar]" placeholder. Blanking with spaces keeps emote indices valid.
         val shown = if (gifs.isEmpty()) text else {
             val chars = text.toCharArray()
@@ -349,6 +377,7 @@ class ChatViewModel(
             gifUrls = gifs.map { it.url },
             previewUrl = if (gifs.isEmpty()) ChatLinks.find(text).firstOrNull()?.url else null,
             highlight = ChatHighlights.describe(this),
+            raw = RawText(shown, twitchEmotes, originId, foreignId),
         )
     }
 

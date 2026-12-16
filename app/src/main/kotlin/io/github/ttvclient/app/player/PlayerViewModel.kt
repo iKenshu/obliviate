@@ -403,7 +403,8 @@ class PlayerViewModel(
                         // TwitchLowLatencyParserFactory) it can aim for ~2 s and speed up to catch up.
                         .setLiveConfiguration(
                             MediaItem.LiveConfiguration.Builder()
-                                .setTargetOffsetMs(TARGET_LIVE_OFFSET_MS)
+                                // Off for now: ExoPlayer picks the offset itself.
+                                // .setTargetOffsetMs(TARGET_LIVE_OFFSET_MS)
                                 .setMinOffsetMs(1_000)
                                 .setMinPlaybackSpeed(0.97f)
                                 .setMaxPlaybackSpeed(MAX_CATCH_UP_SPEED)
@@ -440,9 +441,9 @@ class PlayerViewModel(
     }
 
     companion object {
-        const val TARGET_LIVE_OFFSET_MS = 1_500L
+        const val TARGET_LIVE_OFFSET_MS = 2_000L
 
-        private const val GO_LIVE_OFFSET_MS = 1_500L
+        private const val GO_LIVE_OFFSET_MS = 2_000L
 
         private const val GO_LIVE_CHECK_MS = 2_500L
         private const val GO_LIVE_SLACK_MS = 1_500L

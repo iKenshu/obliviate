@@ -113,6 +113,9 @@ class TwitchBackupPlaylist(
             PlayerType("popout", "web"),
             PlayerType("picture-by-picture", "web"),
             PlayerType("mobile_web", "web"),
+            PlayerType("site", "ios"),
+            PlayerType("channel_home_live", "web"),
+            PlayerType("dashboard", "web"),
             PlayerType("site", "web"),
         )
 

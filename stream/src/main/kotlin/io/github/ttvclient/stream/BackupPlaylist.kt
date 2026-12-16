@@ -20,8 +20,8 @@ fun interface BackupPlaylistSource {
  * playlist, the backup segment with the ad's date is the live segment the ad replaced. Same approach as the TwitchAdSolutions `vaft` script.
  *
  * Tries [playerTypes] in order, keeps the first one whose playlist has no ad, and moves on to
- * the next when that one starts serving ads too. Picks a rendition of at most [maxHeight] lines,
- * since backups often only offer low renditions anyway.
+ * the next when that one starts serving ads too. Picks the best rendition of at most [maxHeight]
+ * lines, read each time a type is resolved. [log] gets the type that wins and those that don't.
  *
  * Call it from a background thread: it does network I/O. ExoPlayer's loader threads are fine.
  */
@@ -30,8 +30,9 @@ class TwitchBackupPlaylist(
     private val http: OkHttpClient,
     private val login: String,
     private val playerTypes: List<PlayerType> = DEFAULT_TYPES,
-    private val maxHeight: Int = 720,
+    private val maxHeight: () -> Int = { Int.MAX_VALUE },
     private val clock: () -> Long = System::currentTimeMillis,
+    private val log: (String) -> Unit = {},
 ) : BackupPlaylistSource {
 
     data class PlayerType(val playerType: String, val platform: String)
@@ -66,10 +67,13 @@ class TwitchBackupPlaylist(
             }
             if (text != null && !hasAds(text)) {
                 failedAt.remove(index)
-                lastPick = "${playerTypes[index].playerType} $pickedName"
+                val won = "${playerTypes[index].playerType}/${playerTypes[index].platform} $pickedName"
+                if (won != lastPick) log("backup from $won")
+                lastPick = won
                 return text
             }
             failedAt[index] = clock()
+            log("backup ${playerTypes[index].playerType}/${playerTypes[index].platform} " + if (text == null) "failed" else "has ads")
             if (text != null && fallback == null) fallback = text
             index = (index + 1) % playerTypes.size
             mediaUrl = null
@@ -97,7 +101,8 @@ class TwitchBackupPlaylist(
                 resp.body?.string().orEmpty()
             }
         val video = MasterPlaylist.parse(master).filterNot { it.isAudioOnly }
-        val pick = video.filter { (it.height ?: 0) <= maxHeight }.maxByOrNull { it.bandwidth }
+        val limit = maxHeight()
+        val pick = video.filter { (it.height ?: 0) <= limit }.maxByOrNull { it.bandwidth }
             ?: video.minByOrNull { it.bandwidth }
             ?: throw IOException("backup master has no video rendition")
         mediaUrl = pick.url

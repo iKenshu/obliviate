@@ -85,7 +85,12 @@ class PlayerViewModel(
 
     private val videoHttp = http.newBuilder().cache(null).build()
 
-    private val twitchBackup = TwitchBackupPlaylist(streams, videoHttp, channel)
+    // Same quality as the main stream, so an ad break doesn't drop the picture.
+    private val twitchBackup: TwitchBackupPlaylist = TwitchBackupPlaylist(
+        streams, videoHttp, channel,
+        maxHeight = { options.quality.value?.height ?: maxHeight ?: Int.MAX_VALUE },
+        log = { Log.i("Backup", it) },
+    )
     private val backup = BackgroundBackupPlaylist(twitchBackup)
     private val ads = AdPlaylistFilter(backup.let { real ->
         if (!BuildConfig.DEBUG) real else io.github.ttvclient.stream.BackupPlaylistSource {

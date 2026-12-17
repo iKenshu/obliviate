@@ -3,6 +3,7 @@ package io.github.ttvclient.app
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import io.github.ttvclient.api.Raid
 import io.github.ttvclient.app.ui.ClipScreen
 import io.github.ttvclient.app.ui.Sleep
 import io.github.ttvclient.stream.TwitchStreamClient
@@ -296,7 +297,8 @@ class MainActivity : ComponentActivity() {
                         PlayerDestination(app, d, maxHeight,
                             onSwap = { to -> dest = Dest.Player(to, back = d.back, pip = d.channel) },
                             onSwitch = { to, second -> dest = Dest.Player(to, back = d.back, pip = second) },
-                            onVideos = { ref -> dest = Dest.Channel(ref, back = d.back ?: Dest.Following) })
+                            onVideos = { ref -> dest = Dest.Channel(ref, back = d.back ?: Dest.Following) },
+                            onHome = { dest = Dest.Following })
                     }
                 }
                 newVersion?.takeIf { browsing }?.let {
@@ -332,7 +334,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun PlayerDestination(app: TtvApp, d: Dest.Player, maxHeight: Int?, onSwap: (String) -> Unit, onSwitch: (String, String?) -> Unit, onVideos: (ChannelRef) -> Unit) {
+    private fun PlayerDestination(app: TtvApp, d: Dest.Player, maxHeight: Int?, onSwap: (String) -> Unit, onSwitch: (String, String?) -> Unit, onVideos: (ChannelRef) -> Unit, onHome: () -> Unit) {
         val vm = viewModel { ChatViewModel(
             d.channel, app.chatClient.connect(d.channel), app.emoteRepository, app.badgeRepository,
             activityFeed = { roomId -> app.channelActivity.watch(roomId) },
@@ -383,7 +385,11 @@ class MainActivity : ComponentActivity() {
             // Switching to the channel in the small window swaps the two.
             onSwitch = { to -> onSwitch(to, if (to.equals(pipChannel, ignoreCase = true)) d.channel else pipChannel) },
         )
+        val roomId by vm.roomId.collectAsStateWithLifecycle()
+        var raid by remember { mutableStateOf<Raid?>(null) }
+        LaunchedEffect(roomId) { roomId?.let { id -> app.liveEvents.raids(id).collect { raid = it } } }
         if (player != null) PlayerScreen(player, vm, perf, chatBudget, now, pip,
+            raid = raid, onStay = { raid = null }, onHome = onHome,
             onVideos = now?.live?.let { l -> { onVideos(ChannelRef(l.userId, l.login, l.displayName, now?.avatarUrl)) } })
         else ChatTestScreen(vm, perf, chatBudget, gridBudget)
     }

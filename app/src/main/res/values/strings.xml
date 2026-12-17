@@ -142,7 +142,14 @@
     <string name="voice_not_understood">I didn\'t catch that</string>
     <string name="voice_error">Voice error (%1$d)</string>
     <string name="voice_listening">Listening…</string>
-    <string name="voice_hint">◀ ▶ choose · OK confirm · Back cancel</string>
+    <string name="voice_hint">◀ ▶ word · ▲ change emote · OK send · Back cancel</string>
+    <string name="voice_hint_list">◀ ▶ emote · ▼ more · OK choose · Back close</string>
+    <string name="voice_alts">“%1$s” · %2$d emotes · %3$d–%4$d</string>
+    <string name="voice_keep_text">Keep “%1$s” as text</string>
+    <string name="cross_ok">OK</string>
+    <string name="cross_pick">Pick an arrow</string>
+    <string name="cross_all">OK: all %1$d</string>
+    <string name="cross_send">OK send · again: next 4</string>
     <string name="chat_waiting">Waiting for messages…</string>
     <string name="chat_shared">Shared chat</string>
     <string name="chat_pinned_by">pinned by %1$s</string>
@@ -237,4 +244,14 @@
     </plurals>
     <string name="home_channel_live">Live now</string>
     <string name="update_toast_hint">Install it from Settings</string>
+    <string name="back_home">Back to home</string>
+    <string name="watch_videos">Watch videos</string>
+    <string name="go_now">Go now</string>
+    <string name="stay_here">Stay here</string>
+    <string name="end_live_for">%1$s was live for %2$s.</string>
+    <string name="end_resume">If the stream comes back, it plays by itself.</string>
+    <string name="raid_title">Raid to %1$s</string>
+    <string name="raid_detail">%1$s is taking you to their channel. Switching in %2$d s.</string>
+    <string name="end_followed">Live from your channels</string>
+    <string name="end_or_pick">Or pick another channel</string>
 </resources>

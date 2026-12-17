@@ -57,6 +57,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import io.github.ttvclient.api.Raid
 import io.github.ttvclient.app.ChatViewModel
 import io.github.ttvclient.app.image.AnimationBudget
 import io.github.ttvclient.app.image.EmoteClock
@@ -65,6 +66,10 @@ import io.github.ttvclient.app.player.ChatSize
 import io.github.ttvclient.app.player.ChatText
 import io.github.ttvclient.app.player.PlayerStats
 import io.github.ttvclient.app.player.PlayerViewModel
+import io.github.ttvclient.emotes.EmoteUse
+import io.github.ttvclient.emotes.Pad
+import io.github.ttvclient.emotes.QuickCross
+import io.github.ttvclient.emotes.VoiceDraft
 import kotlinx.coroutines.delay
 
 @Composable
@@ -76,6 +81,9 @@ fun PlayerScreen(
     now: NowInfo? = null,
     pip: PipHost? = null,
     onVideos: (() -> Unit)? = null,
+    raid: Raid? = null,
+    onStay: () -> Unit = {},
+    onHome: () -> Unit = {},
 ) {
     val stats by player.stats.collectAsStateWithLifecycle()
     val messages by chat.messages.collectAsStateWithLifecycle()
@@ -105,11 +113,15 @@ fun PlayerScreen(
     LaunchedEffect(sendStatus) { if (sendStatus != null) { delay(SEND_STATUS_MS); chat.clearSendStatus() } }
     BackHandler(enabled = emotesOpen) { emotesOpen = false }
     val voice = rememberVoiceInput()
-    BackHandler(enabled = voice.state != VoiceState.Idle) { voice.cancel() }
     LaunchedEffect(voice.state) { if (voice.state is VoiceState.Error) { delay(SEND_STATUS_MS); voice.cancel() } }
-    val suggestions = remember(voice.state, channelEmotes) {
-        (voice.state as? VoiceState.Confirm)?.let { suggest(it.text, channelEmotes.all.filter { e -> !e.zeroWidth }) }.orEmpty()
-    }
+    // Ranked when opened, not on every chat message: what you sent, then what this chat sends most.
+    fun use() = EmoteUse(recent, EmoteUse.countIn(messages.map { it.segments }))
+    val sendable = remember(pickable, channelEmotes) { (pickable + channelEmotes.all).distinct().filter { !it.zeroWidth } }
+    var draft by remember(voice.state) { mutableStateOf((voice.state as? VoiceState.Confirm)?.let { VoiceDraft.of(it.text, sendable, use()) }) }
+    BackHandler(enabled = voice.state != VoiceState.Idle) { draft?.back()?.let { draft = it } ?: voice.cancel() }
+    var cross by remember { mutableStateOf<QuickCross?>(null) }
+    fun openCross() { cross = use().top(sendable, QuickCross.SIZE).takeIf { it.isNotEmpty() }?.let(::QuickCross) }
+    BackHandler(enabled = cross != null) { cross = null }
     val youTube by chat.youTube.collectAsStateWithLifecycle()
     var linkingYouTube by remember { mutableStateOf(false) }
     if (linkingYouTube) YouTubeLinkDialog(
@@ -123,6 +135,7 @@ fun PlayerScreen(
     var focused by remember { mutableIntStateOf(0) }
     var menuIndex by remember { mutableStateOf<Int?>(null) }
     var poke by remember { mutableIntStateOf(0) }
+    LaunchedEffect(cross, poke) { if (cross != null) { delay(EMOTES_IDLE_MS); cross = null } }
     LaunchedEffect(poke, showControls, menuIndex, paused) {
         if (showControls && menuIndex == null && !paused) {
             delay(CONTROLS_IDLE_MS)
@@ -241,10 +254,46 @@ fun PlayerScreen(
             c.kind == ControlKind.YouTube -> linkingYouTube = true
             c.kind == ControlKind.SecondChannel -> { switching = false; pickerOpen = true }
             c.kind == ControlKind.Voice -> { showControls = false; voice.start() }
-            c.kind == ControlKind.Emotes -> { emoteIndex = 0; emotesOpen = true }
+            c.kind == ControlKind.Emotes -> { showControls = false; openCross() }
             c.kind == ControlKind.Pin -> chat.setPinHidden(!pinHidden)
         }
     }
+
+    // The end screen replaces the video when the channel goes offline or raids someone.
+    val ending = stats.offline || raid != null
+    var liveNow by remember { mutableStateOf<List<io.github.ttvclient.api.LiveChannel>>(emptyList()) }
+    var popular by remember { mutableStateOf(false) }
+    var endIndex by remember { mutableIntStateOf(0) }
+    var countdown by remember { mutableIntStateOf(RAID_SECONDS) }
+    val endChannels = liveNow.filter { !it.login.equals(raid?.targetLogin, ignoreCase = true) }.take(3)
+    val endActions = if (raid != null) listOf(
+        t(R.string.go_now) to { pip?.onSwitch?.invoke(raid.targetLogin) ?: Unit },
+        t(R.string.stay_here) to onStay,
+    ) else listOfNotNull(
+        t(R.string.back_home) to onHome,
+        onVideos?.let { t(R.string.watch_videos) to it },
+    )
+    LaunchedEffect(ending, raid != null) {
+        if (!ending) return@LaunchedEffect
+        showControls = false
+        menuIndex = null
+        pickerOpen = false
+        emotesOpen = false
+        endIndex = -1
+        // Nobody followed is live: fall back to the most watched, as the home screen does.
+        val followed = runCatching { pip?.followed?.invoke() }.getOrNull().orEmpty()
+        popular = followed.isEmpty()
+        liveNow = followed.ifEmpty { pip?.candidates?.invoke().orEmpty() }
+        // A raid starts on "go now"; otherwise on the first channel, or the first button.
+        if (endIndex < 0) endIndex = if (raid != null) minOf(liveNow.count { !it.login.equals(raid.targetLogin, true) }, 3) else 0
+    }
+    LaunchedEffect(raid) {
+        if (raid == null) return@LaunchedEffect
+        for (s in RAID_SECONDS downTo 1) { countdown = s; delay(1_000) }
+        pip?.onSwitch?.invoke(raid.targetLogin)
+    }
+    BackHandler(enabled = raid != null) { onStay() }
+    LaunchedEffect(ending) { if (ending) { cross = null; voice.cancel() } }
 
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -274,18 +323,39 @@ fun PlayerScreen(
                     e.key == Key.DirectionLeft || e.key == Key.DirectionRight
                 if (!isOk && !isArrow) return@onKeyEvent false
                 poke++
+                if (ending) {
+                    val cards = endChannels.size
+                    val i = endIndex.coerceIn(0, cards + endActions.lastIndex)
+                    endIndex = when (e.key) {
+                        Key.DirectionLeft -> if (i == cards) i else (i - 1).coerceAtLeast(0)
+                        Key.DirectionRight -> if (i == cards - 1) i else (i + 1).coerceAtMost(cards + endActions.lastIndex)
+                        Key.DirectionUp -> if (i >= cards && cards > 0) 0 else i
+                        Key.DirectionDown -> if (i < cards) cards else i
+                        else -> i.also {
+                            if (i < cards) pip?.onSwitch?.invoke(endChannels[i].login) else endActions[i - cards].second()
+                        }
+                    }
+                    return@onKeyEvent true
+                }
                 when (val v = voice.state) {
-                    is VoiceState.Confirm -> when {
-                        e.key == Key.DirectionLeft -> voice.sel = (voice.sel - 1).coerceAtLeast(0)
-                        e.key == Key.DirectionRight -> voice.sel = (voice.sel + 1).coerceAtMost(suggestions.size)
-                        isOk && voice.sel == 0 -> { chat.send(v.text); voice.cancel() }
-                        isOk -> { voice.apply(suggestions[voice.sel - 1]); voice.sel = 0 }
+                    is VoiceState.Confirm -> when (val d = draft) {
+                        null -> {}
+                        // OK sends from any word; only an open list takes it as "choose".
+                        else -> if (isOk && d.alt == null) { chat.send(d.message); voice.cancel() } else draft = d.press(e.key.pad())
                     }
                     is VoiceState.Listening -> if (isOk) voice.stopListening()
                     is VoiceState.Error -> voice.cancel()
                     VoiceState.Idle -> {}
                 }
                 if (voice.state != VoiceState.Idle) return@onKeyEvent true
+                cross?.let { c ->
+                    when {
+                        !isOk -> cross = c.press(e.key.pad())
+                        c.chosen != null -> { chat.send(c.chosen!!.code); cross = null }
+                        else -> { cross = null; emoteIndex = 0; emotesOpen = chatSize != ChatSize.HIDDEN }
+                    }
+                    return@onKeyEvent true
+                }
                 if (emotesOpen) {
                     when (e.key) {
                         Key.DirectionLeft -> emoteIndex = (emoteIndex - 1).coerceAtLeast(0)
@@ -297,8 +367,7 @@ fun PlayerScreen(
                     return@onKeyEvent true
                 }
                 if (!showControls && !pickerOpen && e.key == Key.DirectionRight && chat.canSend && chatSize != ChatSize.HIDDEN) {
-                    emoteIndex = 0
-                    emotesOpen = true
+                    openCross()
                     return@onKeyEvent true
                 }
                 if (pickerOpen) {
@@ -375,6 +444,18 @@ fun PlayerScreen(
                         .background(Color(0xCC000000), RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
+            if (ending) EndScreen(
+                name = now?.live?.displayName ?: player.channel,
+                avatarUrl = now?.avatarUrl,
+                startedAt = now?.live?.startedAt,
+                raid = raid,
+                countdown = countdown,
+                channels = endChannels,
+                popular = popular,
+                actions = endActions.map { it.first },
+                selected = endIndex,
+                modifier = Modifier.padding(end = if (chatSize.isOverlay) chatSize.widthDp.dp else 0.dp),
+            )
             if (showHud) Hud(player.channel, stats, perf, Modifier.align(Alignment.TopStart))
             if (stats.adBreak) {
                 Row(
@@ -411,10 +492,14 @@ fun PlayerScreen(
             if (emotesOpen && chatSize.isOverlay) {
                 EmoteStrip(pickable, emoteIndex, chatBudget, Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 24.dp).width(chatSize.widthDp.dp))
             }
+            // Bottom right of the video, next to where the sent emote shows up in chat; clear of an overlay chat.
+            cross?.takeIf { !ending }?.let {
+                QuickCrossView(it, sendable.size, Modifier.align(Alignment.BottomEnd).padding(end = if (chatSize.isOverlay) chatSize.widthDp.dp + 56.dp else 48.dp, bottom = 48.dp))
+            }
             if (voice.state != VoiceState.Idle && !chatSize.isSide) {
                 val m = if (chatSize.isOverlay) Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 24.dp).width(chatSize.widthDp.dp)
                 else Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp).width(360.dp)
-                VoiceComposer(voice.state, suggestions, voice.sel, chatBudget, m)
+                VoiceComposer(voice.state, draft, chatBudget, m)
             }
             val alpha by animateFloatAsState(if (showControls) 1f else 0f, tween(200), label = "controls")
             if (alpha > 0f) {
@@ -456,7 +541,7 @@ fun PlayerScreen(
                 )
                 if (voice.state != VoiceState.Idle) {
                     Spacer(Modifier.height(8.dp))
-                    VoiceComposer(voice.state, suggestions, voice.sel, chatBudget)
+                    VoiceComposer(voice.state, draft, chatBudget)
                 } else if (emotesOpen) {
                     Spacer(Modifier.height(8.dp))
                     EmoteStrip(pickable, emoteIndex, chatBudget)
@@ -509,9 +594,18 @@ internal fun PreviewSurface(exo: ExoPlayer) {
 }
 
 private val OverlayVeil = Brush.horizontalGradient(0f to Color.Transparent, 0.65f to ChatBg.copy(alpha = 0.69f), 1f to ChatBg.copy(alpha = 0.69f))
+private const val RAID_SECONDS = 8
 private const val CONTROLS_IDLE_MS = 5_000L
 private const val PREVIEW_DELAY_MS = 500L
 private const val PIN_OPEN_MS = 8_000L
+private fun Key.pad(): Pad = when (this) {
+    Key.DirectionUp -> Pad.UP
+    Key.DirectionDown -> Pad.DOWN
+    Key.DirectionLeft -> Pad.LEFT
+    Key.DirectionRight -> Pad.RIGHT
+    else -> Pad.OK
+}
+
 private const val SEND_STATUS_MS = 3_000L
 private const val EMOTES_IDLE_MS = 8_000L
 private const val EMOTE_PAGE = 8

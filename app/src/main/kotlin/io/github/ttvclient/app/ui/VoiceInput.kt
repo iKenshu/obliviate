@@ -15,7 +15,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,17 +24,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.ttvclient.app.image.AnimationBudget
 import io.github.ttvclient.app.image.EmoteImage
 import io.github.ttvclient.emotes.Emote
+import io.github.ttvclient.emotes.VoiceDraft
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,7 +57,6 @@ internal sealed interface VoiceState {
 internal class VoiceInput(private val context: Context, private val askPermission: () -> Unit) {
     var state: VoiceState by mutableStateOf(VoiceState.Idle)
         internal set
-    var sel by mutableIntStateOf(0)
     private var recognizer: SpeechRecognizer? = null
 
     fun start() {
@@ -70,7 +70,6 @@ internal class VoiceInput(private val context: Context, private val askPermissio
         }
         recognizer?.destroy()
         state = VoiceState.Listening("")
-        sel = 0
         recognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onPartialResults(b: Bundle?) { first(b)?.let { state = VoiceState.Listening(it) } }
@@ -102,7 +101,6 @@ internal class VoiceInput(private val context: Context, private val askPermissio
 
     fun cancel() {
         state = VoiceState.Idle
-        sel = 0
         recognizer?.cancel()
     }
 
@@ -119,58 +117,74 @@ internal fun rememberVoiceInput(): VoiceInput {
     return voice
 }
 
-/** An emote that could replace the dictated word at [wordIndex] (Chatterino-style completion). */
-internal data class Suggestion(val wordIndex: Int, val emote: Emote)
-
-internal fun suggest(text: String, emotes: List<Emote>): List<Suggestion> =
-    text.split(' ').withIndex().flatMap { (i, w) ->
-        val t = w.trim { !it.isLetterOrDigit() }
-        if (t.length < 2 || emotes.any { it.code == w }) return@flatMap emptyList()
-        val (exact, prefix) = emotes.filter { it.code.startsWith(t, ignoreCase = true) }.partition { it.code.equals(t, ignoreCase = true) }
-        (exact + prefix.sortedBy { it.code.length }).take(3).map { Suggestion(i, it) }
-    }.take(10)
-
-internal fun VoiceInput.apply(s: Suggestion) {
-    val c = state as? VoiceState.Confirm ?: return
-    state = VoiceState.Confirm(c.text.split(' ').mapIndexed { i, w -> if (i == s.wordIndex) s.emote.code else w }.joinToString(" "))
-}
-
-/** The message being composed, with emote completions underneath; sits where the emote strip does. */
+/**
+ * Design D: the dictated message with emotes inline. A word that names an emote shows as it; a word
+ * that only matches some is underlined, and its list opens above Send with the total.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun VoiceComposer(state: VoiceState, suggestions: List<Suggestion>, sel: Int, budget: AnimationBudget, modifier: Modifier = Modifier) {
-    val line = when (state) {
-        VoiceState.Idle -> return
-        is VoiceState.Listening -> "🎤 " + state.partial.ifEmpty { t(R.string.voice_listening) }
-        is VoiceState.Confirm -> state.text
-        is VoiceState.Error -> state.message
-    }
+internal fun VoiceComposer(state: VoiceState, draft: VoiceDraft?, budget: AnimationBudget, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(10.dp)
     Column(
         modifier.fillMaxWidth().background(Color(0xF2171524), shape).border(1.dp, Color(0x26FFFFFF), shape).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(line, color = Color.White, fontSize = 16.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
-        if (state is VoiceState.Confirm) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Chip(sel == 0) { Text(t(R.string.send), color = Color.White, fontSize = 13.sp) }
-                suggestions.forEachIndexed { i, s ->
-                    Chip(sel == i + 1) {
-                        EmoteImage(s.emote, minOf(24f, 32f / s.emote.aspectRatio.coerceAtLeast(0.1f)).dp, if (sel == i + 1) budget else null, animate = sel == i + 1)
-                        Spacer(Modifier.width(4.dp))
-                        Text(s.emote.code, color = Color.White, fontSize = 12.sp, maxLines = 1)
+        when (state) {
+            VoiceState.Idle -> return@Column
+            is VoiceState.Listening -> Text("🎤 " + state.partial.ifEmpty { t(R.string.voice_listening) }, color = Color.White, fontSize = 16.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            is VoiceState.Error -> Text(state.message, color = Color.White, fontSize = 16.sp)
+            is VoiceState.Confirm -> if (draft != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    draft.words.forEachIndexed { i, w ->
+                        val on = i == draft.focus
+                        Chip(on, underline = w.emote == null && w.alts.isNotEmpty()) {
+                            w.emote?.let { EmoteImage(it, emoteSize(it, 22f), if (on) budget else null, animate = on); Spacer(Modifier.width(4.dp)) }
+                            Text(w.emote?.code ?: w.text, color = if (w.emote != null) Muted else Color.White, fontSize = if (w.emote != null) 12.sp else 16.sp, maxLines = 1)
+                        }
                     }
                 }
+                val open = draft.focused?.takeIf { draft.alt != null }
+                if (open != null) Alternatives(open.text, open.alts, draft.alt!!, budget)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Chip(draft.onSend) { Text(t(R.string.send), color = Color.White, fontSize = 13.sp) }
+                    Text(t(if (open != null) R.string.voice_hint_list else R.string.voice_hint), color = Muted, fontSize = 11.sp)
+                }
             }
-            Text(t(R.string.voice_hint), color = Muted, fontSize = 11.sp)
         }
     }
 }
 
+/** One page of the focused word's emotes, then "keep as text" as the last stop. */
 @Composable
-private fun Chip(on: Boolean, content: @Composable () -> Unit) {
+private fun Alternatives(word: String, alts: List<Emote>, alt: Int, budget: AnimationBudget) {
+    val from = alt.coerceAtMost(alts.lastIndex) / VoiceDraft.PAGE * VoiceDraft.PAGE
+    val page = alts.drop(from).take(VoiceDraft.PAGE)
+    Column(Modifier.background(Color(0x14FFFFFF), RoundedCornerShape(8.dp)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(t(R.string.voice_alts, word, alts.size, from + 1, from + page.size), color = Muted, fontSize = 11.sp, maxLines = 1)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            page.forEachIndexed { j, a ->
+                val on = from + j == alt
+                Chip(on) {
+                    EmoteImage(a, emoteSize(a, 24f), if (on) budget else null, animate = on)
+                    Spacer(Modifier.width(4.dp))
+                    Text(a.code, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 96.dp))
+                }
+            }
+        }
+        Chip(alt == alts.size) { Text(t(R.string.voice_keep_text, word), color = Color.White, fontSize = 12.sp) }
+    }
+}
+
+private fun emoteSize(e: Emote, h: Float) = minOf(h, h * 4 / 3 / e.aspectRatio.coerceAtLeast(0.1f)).dp
+
+@Composable
+private fun Chip(on: Boolean, underline: Boolean = false, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Row(
-        Modifier.background(if (on) Color(0x40FFFFFF) else Color(0x14FFFFFF), shape).border(if (on) 2.dp else 0.dp, if (on) Color.White else Color.Transparent, shape).padding(horizontal = 8.dp, vertical = 5.dp),
+        Modifier
+            .background(if (on) Color(0x40FFFFFF) else Color(0x14FFFFFF), shape)
+            .border(if (on) 2.dp else if (underline) 1.dp else 0.dp, if (on) Focus else if (underline) Color(0x66B8A8FF) else Color.Transparent, shape)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) { content() }
 }

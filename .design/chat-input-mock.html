@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Escribir en el chat - 5 opciones con cientos de emotes</title>
+<script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+<script src="chat-input-emotes.js"></script>
+<style>
+@font-face{font-family:Display;src:url(../app/src/main/res/font/barlow_condensed_bold.ttf);font-weight:700}
+@font-face{font-family:Display;src:url(../app/src/main/res/font/barlow_condensed_regular.ttf);font-weight:400}
+:root{--bg:#0F0E17;--panel:#191726;--raised:#25223A;--chat:#0A0910;--ink:#F2F2EE;--muted:#9D9AB3;--signal:#FF4D8D;--focus:#B8A8FF;--line:#2c2942;--ease:cubic-bezier(.16,1,.3,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+::selection{background:var(--focus);color:var(--bg)}
+body{background:#07060b;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:14px;padding:18px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:1280px}
+.bar button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 14px/1 system-ui;cursor:pointer;display:flex;gap:8px;align-items:center}
+.bar button span{color:var(--muted);font-weight:500}
+.bar button.on{background:var(--focus);color:var(--bg);border-color:var(--focus)}
+.bar button.on span{color:#3a3157}
+.bar.ch button{padding:6px 12px;font-size:13px}
+.note{width:1280px;display:grid;grid-template-columns:1fr auto;gap:24px;align-items:start}
+.note h1{font:700 30px/1 Display;text-transform:uppercase;letter-spacing:.02em}
+.note p{color:var(--muted);font-size:14px;line-height:1.5;margin-top:6px;max-width:76ch}
+.keys{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:440px}
+.key{font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px;white-space:nowrap}
+.key b{color:var(--ink);font-weight:600}
+.stage{width:1280px;height:720px;position:relative;overflow:hidden;background:var(--bg);display:flex;border-radius:4px;box-shadow:0 30px 80px #0009}
+.video{position:relative;flex:1;overflow:hidden;background:#111 url(https://picsum.photos/seed/neon-arcade/1100/720) center/cover}
+.video::after{content:"";position:absolute;inset:0;background:linear-gradient(#0000 55%,#0008)}
+.chat{width:320px;background:var(--chat);padding:24px 22px 24px 14px;display:flex;flex-direction:column;justify-content:flex-end;gap:9px;font-size:14px;line-height:1.45;overflow:hidden}
+.msg .u{font-weight:600}
+.msg img{height:24px;vertical-align:-7px;margin:0 1px}
+.msg.mine{background:#B8A8FF14;margin:0 -22px 0 -14px;padding:5px 22px 5px 14px}
+.msg.mine .u{color:var(--focus)}
+.ei{display:inline-flex;align-items:center;justify-content:center;overflow:hidden}
+.ei img{display:block;max-width:100%;max-height:100%;object-fit:contain}
+.sheet{background:#171524f2;border:1px solid #ffffff26;border-radius:12px}
+.hint{font-size:12px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap}
+.hint b{color:var(--ink);font-weight:600}
+.lbl{font:700 14px/1 Display;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.n{font:400 14px/1 Display;color:var(--muted);letter-spacing:.02em}
+.mount{position:absolute;inset:0;pointer-events:none}
+.mount>*{pointer-events:auto}
+.toast{position:absolute;left:50%;top:28px;transform:translateX(-50%);background:var(--raised);border:1px solid #ffffff1f;border-radius:999px;padding:8px 16px;font-size:14px;display:flex;gap:8px;align-items:center;opacity:0;transition:opacity .25s var(--ease),transform .35s var(--ease)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(4px)}
+.toast i{color:var(--focus);font-size:18px}
+/* shared: voice search pill + listening */
+.vs{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:#ffffff12;font-size:14px;white-space:nowrap}
+.vs i{font-size:18px}
+.vs.on{background:var(--focus);color:var(--bg)}
+.vs.live{background:#B8A8FF2e}
+.wave{display:inline-flex;gap:3px;align-items:center;height:20px}
+.wave i{display:block;width:3px;border-radius:2px;background:var(--focus);animation:wv .9s var(--ease) infinite alternate}
+@keyframes wv{from{height:4px}to{height:18px}}
+.q{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:6px;background:#B8A8FF24;color:var(--ink);font-size:13px}
+/* letter bar */
+.letters{display:flex;gap:1px;flex-wrap:nowrap}
+.letters span{font:700 13px/1 Display;width:15px;text-align:center;padding:4px 0;border-radius:4px;color:#ffffff40}
+.letters span.has{color:var(--muted)}
+.letters span.cur{color:var(--ink)}
+.letters span.on{background:var(--focus);color:var(--bg)}
+
+/* A */
+.a{position:absolute;right:12px;bottom:12px;width:296px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.a .head{display:flex;gap:12px;align-items:center;height:56px}
+.a .big{width:64px;height:56px;border-radius:10px;background:#ffffff0f;flex:none}
+.a .big img{max-height:44px;max-width:56px}
+.a .code{font:700 22px/1.05 Display;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:196px}
+.a .meta{font-size:13px;color:var(--muted);margin-top:4px}
+.a .tabs{display:flex;gap:2px;align-items:center}
+.a .tab{font:700 14px/1 Display;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);padding:6px 6px;border-radius:6px;display:flex;gap:4px;align-items:center;white-space:nowrap}
+.a .tab .n{font-size:12px}
+.a .tab.on{color:var(--bg);background:var(--focus)}
+.a .tab.on .n{color:#3a3157}
+.a .tab.fz{box-shadow:0 0 0 2px var(--focus)}
+.a .row{display:flex;gap:4px;padding:3px}
+.a .cell{width:41px;height:40px;border-radius:8px;flex:none;transition:transform .2s var(--ease),background .2s}
+.a .cell img{max-height:28px;max-width:36px}
+.a .cell.on{background:#ffffff26;transform:scale(1.08)}
+.a .cell.on.dim{background:#ffffff14;transform:none}
+.a .letters.fz{outline:2px solid var(--focus);outline-offset:3px;border-radius:4px}
+.a .track{height:3px;border-radius:2px;background:#ffffff14;position:relative;margin:0 3px}
+.a .track b{position:absolute;top:0;height:3px;border-radius:2px;background:var(--focus)}
+
+/* B */
+.b{position:absolute;right:0;top:0;bottom:0;width:420px;background:var(--chat);display:grid;grid-template-columns:96px 1fr 18px;grid-template-rows:auto 1fr auto;gap:10px 10px;padding:18px 12px 14px;animation:slideIn .35s var(--ease)}
+@keyframes slideIn{from{transform:translateX(24px);opacity:0}}
+.b .head{grid-column:1/-1;display:flex;gap:14px;align-items:center;padding-bottom:12px;border-bottom:1px solid #ffffff14}
+.b .big{width:72px;height:60px;border-radius:12px;background:#ffffff0f;flex:none}
+.b .big img{max-height:48px;max-width:64px}
+.b .code{font:700 24px/1.05 Display;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b .meta{font-size:13px;color:var(--muted);margin-top:5px}
+.b .rail{display:flex;flex-direction:column;gap:3px}
+.b .sec{display:flex;justify-content:space-between;align-items:center;padding:8px 8px;border-radius:7px;font:700 15px/1 Display;text-transform:uppercase;letter-spacing:.03em;color:var(--muted)}
+.b .sec.cur{color:var(--ink);background:#ffffff0d}
+.b .sec.on{background:var(--focus);color:var(--bg)}
+.b .sec.on .n{color:#3a3157}
+.b .sec i{font-size:16px}
+.b .gridwrap{position:relative;overflow:hidden}
+.b .grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.b .cell{height:42px;border-radius:8px}
+.b .cell img{max-height:30px;max-width:80%}
+.b .cell.on{background:#ffffff26;box-shadow:0 0 0 2px var(--focus)}
+.b .cell.on.dim{box-shadow:none;background:#ffffff14}
+.b .rowlbl{grid-column:1/-1;font:700 13px/1 Display;color:var(--focus);padding:6px 2px 2px;letter-spacing:.04em}
+.b .scrub{display:flex;flex-direction:column;justify-content:space-between;align-items:center}
+.b .scrub span{font:700 11px/1 Display;color:#ffffff40;width:18px;text-align:center;padding:1px 0;border-radius:3px}
+.b .scrub span.has{color:var(--muted)}
+.b .scrub span.cur{color:var(--ink)}
+.b .scrub span.on{background:var(--focus);color:var(--bg)}
+.b .foot{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}
+.b .pos{font:400 14px/1 Display;color:var(--muted)}
+
+/* C */
+.c{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:330px;height:330px;animation:pop .3s var(--ease)}
+@keyframes pop{from{transform:translate(-50%,-50%) scale(.92);opacity:0}}
+.c .disc{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,#171524f5 0 60%,#171524d9 61%);border:1px solid #ffffff1f}
+.c .slot{position:absolute;width:96px;height:96px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:transform .22s var(--ease),background .22s}
+.c .slot .ei{width:64px;height:44px}
+.c .slot img{max-height:44px}
+.c .slot .nm{font:700 13px/1 Display;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c .slot.on{background:#B8A8FF2e;transform:scale(1.12)}
+.c .slot.on .nm{color:var(--ink)}
+.c .s0{left:117px;top:12px}.c .s1{right:12px;top:117px}.c .s2{left:117px;bottom:12px}.c .s3{left:12px;top:117px}
+.c .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;width:112px}
+.c .mid i{font-size:24px;color:var(--muted)}
+.c .mid .t{font:700 15px/1.1 Display;text-transform:uppercase;letter-spacing:.03em;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c .mid .s{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35}
+.c .pages{position:absolute;left:50%;top:calc(100% + 14px);transform:translateX(-50%);display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted);white-space:nowrap;background:#171524e6;padding:6px 12px;border-radius:999px}
+.c .pages b{color:var(--ink)}
+
+/* D */
+.d{position:absolute;left:12px;right:12px;bottom:12px;padding:14px 16px}
+.d .top{display:flex;align-items:center;gap:12px}
+.d .mic{width:40px;height:40px;border-radius:50%;background:var(--focus);color:var(--bg);display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}
+.d .mic.idle{background:#ffffff14;color:var(--ink)}
+.d .text{font-size:17px;line-height:1.5;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;min-height:30px}
+.d .text .p{color:var(--muted)}
+.d .w{padding:1px 4px;border-radius:6px;position:relative}
+.d .w.em{border-bottom:2px dashed #B8A8FF99;border-radius:6px 6px 2px 2px}
+.d .w.sw{display:inline-flex;gap:4px;align-items:center;background:#B8A8FF1f}
+.d .w.sw img{height:24px}
+.d .w.on{box-shadow:0 0 0 2px var(--focus)}
+.d .alts{position:absolute;bottom:calc(100% + 10px);left:-6px;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:10px;background:var(--raised);border:1px solid #ffffff26;white-space:nowrap;box-shadow:0 10px 30px #0009}
+.d .alts .row{display:flex;gap:4px}
+.d .alt{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:7px;font-size:13px}
+.d .alt img{height:24px;max-width:48px}
+.d .alt.on{background:#ffffff26;box-shadow:0 0 0 2px var(--focus)}
+.d .alts .cap{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:16px}
+.d .acts{display:flex;gap:8px;margin-top:12px;align-items:center}
+.d .btn{display:flex;gap:6px;align-items:center;padding:7px 14px;border-radius:8px;background:#ffffff14;font:700 16px/1 Display;text-transform:uppercase;letter-spacing:.04em}
+.d .btn.on{background:var(--focus);color:var(--bg)}
+.d .hint{margin-left:auto}
+
+/* E */
+.e{position:absolute;left:0;right:320px;bottom:0;padding:16px 20px 18px;background:linear-gradient(#0F0E1700,#0F0E17f2 26%);display:flex;flex-direction:column;gap:12px;animation:up .35s var(--ease)}
+@keyframes up{from{transform:translateY(16px);opacity:0}}
+.e .draft{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border-radius:10px;background:#ffffff0d;border:1px solid #ffffff1f;font-size:17px;flex-wrap:wrap}
+.e .draft img{height:26px;vertical-align:-7px}
+.e .draft .ph{color:var(--muted)}
+.e .draft .caret{width:2px;height:22px;background:var(--focus);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.e .rows{display:flex;flex-direction:column;gap:8px}
+.e .row{display:flex;gap:6px;align-items:center;overflow:hidden}
+.e .row .lbl{width:78px;flex:none;display:flex;flex-direction:column;gap:3px}
+.e .row .lbl .n{font-size:12px;text-transform:none}
+.e .k{display:flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:8px;background:#ffffff12;font-size:15px;white-space:nowrap;flex:none;transition:transform .2s var(--ease),background .2s}
+.e .k img{height:28px;max-width:44px}
+.e .k i{font-size:20px}
+.e .k.em{min-width:46px;padding:0 6px;justify-content:center}
+.e .k.on{background:var(--focus);color:var(--bg);transform:translateY(-2px)}
+.e .k.send{font:700 16px/1 Display;text-transform:uppercase;letter-spacing:.04em}
+.e .k.more{font:700 15px/1 Display;text-transform:uppercase;letter-spacing:.03em}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<div class="bar ch" id="chbar"></div>
+<div class="bar" id="bar"></div>
+<div class="note"><div><h1 id="title"></h1><p id="desc"></p></div><div class="keys" id="keys"></div></div>
+<div class="stage" id="stage">
+  <div class="video"></div>
+  <div class="chat" id="chat"></div>
+  <div class="mount" id="mount"></div>
+  <div class="toast" id="toast"><i class="ph-bold ph-check-circle"></i><span></span></div>
+</div>
+<script>
+/* ---------- data: real 7TV / BTTV / FFZ sets per channel (chat-input-emotes.js) ---------- */
+const PROV = ['7TV','BTTV','FFZ'];
+let CH, SETS, TABS, ALL, RECENT, TOP, VOICEQ;
+const LETTERS = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const letterOf = c => {const l=c[0].toUpperCase();return l>='A'&&l<='Z'?l:'#'};
+const byCode = (a,b) => a.code.localeCompare(b.code,'en',{sensitivity:'base'});
+function loadChannel(login){
+  CH = login; const raw = window.CHANNELS[login].sets;
+  SETS = {};
+  for (const p of PROV) SETS[p] = (raw[p]||[]).map(([code,src])=>({code,src,p})).sort(byCode);
+  ALL = PROV.flatMap(p=>SETS[p]);
+  // Stand-in for "recently sent" and "most used in this chat": the app would count these, the mock picks known names first.
+  const fav = ['KEKW','LULW','OMEGALUL','Sadge','PogU','Pog','POGGERS','monkaS','Clap','catJAM','EZ','pepeLaugh','PepeLaugh','Pepega','5Head','peepoHappy','HUH','Aware','Stare','ICANT','xdd','Okayge','Copium','LETSGO','widepeepoHappy','BASED','NODDERS','peepoClap','modCheck','Susge','GIGACHAD','Bedge'];
+  const pick = []; for (const f of fav){const e=ALL.find(x=>x.code===f);if(e&&!pick.includes(e))pick.push(e)}
+  for (const e of ALL){if(pick.length>=24)break;if(!pick.includes(e))pick.push(e)}
+  RECENT = pick.slice(0,8); TOP = pick.slice(0,24);
+  SETS = {'Recientes':RECENT, ...SETS};
+  TABS = Object.keys(SETS).filter(t=>SETS[t].length);
+  // The voice search word: the common syllable with the most matches in this channel.
+  VOICEQ = ['pepe','peepo','cat','kek','pog','sad','monka','lul','wide','clap','hmm','xd'].map(q=>[q,ALL.filter(e=>e.code.toLowerCase().includes(q)).length]).sort((a,b)=>b[1]-a[1])[0][0];
+}
+const searchAll = q => ALL.filter(e=>e.code.toLowerCase().includes(q)).sort((a,b)=>(a.code.toLowerCase().startsWith(q)?0:1)-(b.code.toLowerCase().startsWith(q)?0:1)||a.code.length-b.code.length);
+const img = e => `<img src="${e.src}" alt="${e.code}" loading="lazy">`;
+const firstIndexFor = (list,L) => {const i=list.findIndex(e=>letterOf(e.code)===L);return i};
+const lettersIn = list => new Set(list.map(e=>letterOf(e.code)));
+
+/* ---------- chat ---------- */
+let CHAT=[];
+function seedChat(){const r=TOP;CHAT=[
+  ['#FF8A3D','ruidodefondo',`que buena jugada ${img(r[4]||r[0])}`],
+  ['#3EC9A7','marta_lpz',`jajaja no puede ser ${img(r[0])}`],
+  ['#8AB4FF','Kenshu',`se viene el boss ${img(r[7]||r[1])}`],
+  ['#FFD166','elcapi99','F en el chat'],
+  ['#C792EA','lunaroja',`${img(r[1])} ${img(r[1])} ${img(r[1])}`],
+  ['#FF6B6B','tomasito',`ese mapa me da miedo ${img(r[3]||r[2])}`],
+  ['#3EC9A7','marta_lpz',`buenas a todos ${img(r[2])}`]]}
+const chatEl=document.getElementById('chat');
+function renderChat(){chatEl.innerHTML=CHAT.slice(-10).map(([c,u,t,m])=>`<div class="msg${m?' mine':''}"><span class="u" style="color:${m?'':c}">${u}</span>: <span class="t">${t}</span></div>`).join('')}
+function send(html){CHAT.push(['','tú',html,true]);renderChat();toast('Enviado al chat')}
+let tt;function toast(s){const t=document.getElementById('toast');t.querySelector('span').textContent=s;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),1400)}
+const mount=document.getElementById('mount');
+const hint=(...p)=>`<div class="hint">${p.map(([k,v])=>`<span><b>${k}</b> ${v}</span>`).join('')}</div>`;
+const wave=n=>`<span class="wave">${Array.from({length:n},(_,k)=>`<i style="animation-delay:${(k*67)%400}ms"></i>`).join('')}</span>`;
+let listenTimer;function listen(done){clearTimeout(listenTimer);listenTimer=setTimeout(()=>{done();draw()},1300)}
+
+/* ---------- options ---------- */
+const OPTIONS=[
+{ id:'a', name:'Tira con pestañas', tag:'ahora con letras y voz',
+  desc:'La misma tira, preparada para 600 emotes. Las pestañas dicen cuántos hay. ▼ baja a la barra de letras y OK salta a la primera de esa letra. Si conoces el nombre, el micrófono busca por voz y deja una pestaña de resultados. Una barra fina dice en qué parte de la lista estás.',
+  keys:[['◀ ▶','emote'],['▲','pestañas'],['▼','letras'],['OK','enviar / saltar'],['Atrás','cerrar']],
+  init(){this.s={zone:'row',tab:1,i:0,L:0,res:null,listening:false}},
+  list(){return this.s.res&&this.s.tab===-1?this.s.res:SETS[TABS[this.s.tab]]},
+  render(){const s=this.s,list=this.list(),e=list[s.i];
+    const name=s.tab===-1?`Voz: «${VOICEQ}»`:TABS[s.tab];
+    const start=Math.max(0,Math.min(s.i-2,list.length-6));
+    const has=lettersIn(list),curL=e?letterOf(e.code):'';
+    const tabs=[`<span class="tab${s.zone==='tabs'&&s.tabCur===-2?' fz':''}${s.listening?' on':''}"><i class="ph${s.listening?'-fill':''} ph-microphone"></i></span>`,
+      ...(s.res?[`<span class="tab${s.tab===-1?' on':''}${s.zone==='tabs'&&s.tabCur===-1?' fz':''}">«${VOICEQ}» <span class="n">${s.res.length}</span></span>`]:[]),
+      ...TABS.map((t,k)=>`<span class="tab${k===s.tab?' on':''}${s.zone==='tabs'&&s.tabCur===k?' fz':''}">${t==='Recientes'?'<i class="ph ph-clock-counter-clockwise"></i>':t} <span class="n">${SETS[t].length}</span></span>`)].join('');
+    mount.innerHTML=`<div class="a sheet">
+      <div class="head"><div class="big ei">${s.listening?wave(6):img(e)}</div><div style="min-width:0"><div class="code">${s.listening?'Escuchando…':e.code}</div><div class="meta">${s.listening?'di el nombre del emote':`${name} · ${s.i+1} de ${list.length}`}</div></div></div>
+      <div class="tabs">${tabs}</div>
+      <div class="row">${list.slice(start,start+6).map((x,k)=>`<div class="cell ei${start+k===s.i?' on':''}${s.zone!=='row'?' dim':''}">${img(x)}</div>`).join('')}</div>
+      <div class="track"><b style="left:${list.length>1?s.i/(list.length-1)*92:0}%;width:8%"></b></div>
+      ${s.tab===0?'':`<div class="letters${s.zone==='letters'?' fz':''}">${LETTERS.map((l,k)=>`<span class="${has.has(l)?'has':''}${l===curL?' cur':''}${s.zone==='letters'&&k===s.L?' on':''}">${l}</span>`).join('')}</div>`}
+      ${hint(...(s.zone==='letters'?[['◀▶','letra'],['OK','saltar'],['▲','volver']]:s.zone==='tabs'?[['◀▶','pestaña'],['OK','abrir'],['▼','volver']]:[['OK','enviar'],['▲','pestañas'],['▼','letras']]))}</div>`},
+  key(k){const s=this.s;if(s.listening)return;const list=this.list();
+    if(s.zone==='row'){
+      if(k==='ArrowRight')s.i=Math.min(list.length-1,s.i+1);
+      if(k==='ArrowLeft')s.i=Math.max(0,s.i-1);
+      if(k==='ArrowUp'){s.zone='tabs';s.tabCur=s.tab}
+      if(k==='ArrowDown'&&s.tab!==0){s.zone='letters';s.L=Math.max(0,LETTERS.indexOf(letterOf(list[s.i].code)))}
+      if(k==='Enter')send(img(list[s.i]));
+    } else if(s.zone==='tabs'){
+      const order=[-2,...(s.res?[-1]:[]),...TABS.map((_,j)=>j)];let p=order.indexOf(s.tabCur);
+      if(k==='ArrowRight')s.tabCur=order[Math.min(order.length-1,p+1)];
+      if(k==='ArrowLeft')s.tabCur=order[Math.max(0,p-1)];
+      if(k==='ArrowDown')s.zone='row';
+      if(k==='Enter'){ if(s.tabCur===-2){s.listening=true;listen(()=>{s.listening=false;s.res=searchAll(VOICEQ);s.tab=-1;s.i=0;s.zone='row'})}
+        else{s.tab=s.tabCur;s.i=0;s.zone='row'}}
+    } else {
+      if(k==='ArrowRight')s.L=Math.min(LETTERS.length-1,s.L+1);
+      if(k==='ArrowLeft')s.L=Math.max(0,s.L-1);
+      if(k==='ArrowUp')s.zone='row';
+      if(k==='Enter'){const j=firstIndexFor(list,LETTERS[s.L]);if(j>=0){s.i=j;s.zone='row'}else toast(`Sin emotes con ${LETTERS[s.L]}`)}
+    }}
+},
+{ id:'b', name:'Rejilla con índice', tag:'secciones, letras y voz',
+  desc:'La rejilla ocupa la columna del chat. A la izquierda, las secciones con su cantidad: ◀ desde la primera columna entra ahí. A la derecha, un índice de letras: ▶ desde la última columna entra ahí y OK salta. Solo se pintan las filas visibles, que es lo que la app tendría que hacer con 600 emotes.',
+  keys:[['flechas','mover'],['◀ borde','secciones'],['▶ borde','letras'],['OK','enviar / saltar'],['Atrás','volver al chat']],
+  init(){this.s={zone:'grid',sec:1,i:0,L:0,res:null,listening:false}},
+  secs(){return [{k:'voice',t:'Voz'},...(this.s.res?[{k:'res',t:`«${VOICEQ}»`,list:this.s.res}]:[]),...TABS.map(t=>({k:t,t:t==='Recientes'?'Recientes':t,list:SETS[t]}))]},
+  list(){return this.secs()[this.s.sec].list||[]},
+  render(){const s=this.s,secs=this.secs(),list=this.list(),e=list[s.i]||list[0];
+    const rows=Math.ceil(list.length/6),r=Math.floor(s.i/6),VIS=9,top=Math.max(0,Math.min(r-3,rows-VIS));
+    let cells='';let lastL='';
+    for(let j=top*6;j<Math.min(list.length,(top+VIS)*6);j++){cells+=`<div class="cell ei${j===s.i?' on':''}${s.zone!=='grid'?' dim':''}">${img(list[j])}</div>`}
+    const has=lettersIn(list),curL=e?letterOf(e.code):'';
+    mount.innerHTML=`<div class="b">
+      <div class="head"><div class="big ei">${s.listening?wave(7):e?img(e):''}</div><div style="min-width:0"><div class="code">${s.listening?'Escuchando…':e?e.code:''}</div><div class="meta">${s.listening?'di el nombre del emote':e?`${e.p||'Recientes'} · ${s.i+1} de ${list.length}`:''}</div></div></div>
+      <div class="rail">${secs.map((x,k)=>`<div class="sec${k===s.sec?' cur':''}${s.zone==='rail'&&k===s.rc?' on':''}">${x.k==='voice'?'<i class="ph ph-microphone"></i>Voz':x.k==='Recientes'?'<i class="ph ph-clock-counter-clockwise"></i>':x.t}${x.list?` <span class="n">${x.list.length}</span>`:''}</div>`).join('')}</div>
+      <div class="gridwrap"><div class="grid">${cells}</div></div>
+      <div class="scrub">${LETTERS.map((l,k)=>`<span class="${has.has(l)?'has':''}${l===curL?' cur':''}${s.zone==='scrub'&&k===s.L?' on':''}">${l}</span>`).join('')}</div>
+      <div class="foot"><span class="pos">Fila ${r+1} de ${rows}</span>${hint(['OK','enviar'],['Atrás','volver al chat'])}</div></div>`},
+  key(k){const s=this.s;if(s.listening)return;const list=this.list(),n=list.length,col=s.i%6;
+    if(s.zone==='grid'){
+      if(k==='ArrowRight'){if(col===5||s.i===n-1){s.zone='scrub';s.L=Math.max(0,LETTERS.indexOf(letterOf(list[s.i].code)))}else s.i++}
+      if(k==='ArrowLeft'){if(col===0){s.zone='rail';s.rc=s.sec}else s.i--}
+      if(k==='ArrowDown'&&s.i+6<n)s.i+=6;
+      if(k==='ArrowUp'&&s.i-6>=0)s.i-=6;
+      if(k==='Enter')send(img(list[s.i]));
+    } else if(s.zone==='rail'){const m=this.secs().length;
+      if(k==='ArrowDown')s.rc=Math.min(m-1,s.rc+1);
+      if(k==='ArrowUp')s.rc=Math.max(0,s.rc-1);
+      if(k==='ArrowRight')s.zone='grid';
+      if(k==='Enter'){if(this.secs()[s.rc].k==='voice'){s.listening=true;listen(()=>{s.listening=false;s.res=searchAll(VOICEQ);s.sec=1;s.i=0;s.zone='grid'})}else{s.sec=s.rc;s.i=0;s.zone='grid'}}
+    } else {
+      if(k==='ArrowDown')s.L=Math.min(LETTERS.length-1,s.L+1);
+      if(k==='ArrowUp')s.L=Math.max(0,s.L-1);
+      if(k==='ArrowLeft')s.zone='grid';
+      if(k==='Enter'){const j=firstIndexFor(list,LETTERS[s.L]);if(j>=0){s.i=j;s.zone='grid'}else toast(`Sin emotes con ${LETTERS[s.L]}`)}
+    }}
+},
+{ id:'c', name:'Cruz rápida', tag:'no depende de cuántos haya',
+  desc:'Con 600 emotes esta es la que menos cambia: solo enseña los 4 más usados, y la misma flecha otra vez pasa a los 4 siguientes (24 en 6 páginas). En la app saldrían de lo que más mandas tú y de lo que más se usa en el chat del canal. OK en el centro abre la rejilla B para el resto.',
+  keys:[['flecha','elegir'],['otra vez','4 siguientes'],['OK','enviar'],['OK sin flecha','ver todos'],['Atrás','cerrar']],
+  init(){this.s={page:0,dir:-1}},
+  pages(){const p=[];for(let j=0;j<TOP.length;j+=4)p.push(TOP.slice(j,j+4));return p},
+  render(){const s=this.s,p=this.pages(),cur=p[s.page];
+    const mid=s.dir<0?`<i class="ph ph-hand-pointing"></i><div class="t">Elige</div><div class="s">OK: ver los ${ALL.length}</div>`
+      :`<div class="t">${cur[s.dir].code}</div><div class="s">OK para enviar</div>`;
+    mount.innerHTML=`<div class="c"><div class="disc"></div>
+      ${cur.map((e,k)=>`<div class="slot s${k}${k===s.dir?' on':''}"><div class="ei">${img(e)}</div><span class="nm">${e.code}</span></div>`).join('')}
+      <div class="mid">${mid}</div>
+      <div class="pages">Más usados <b>${s.page*4+1}-${s.page*4+cur.length}</b> de ${TOP.length}</div></div>`},
+  key(k){const s=this.s,map={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3};
+    if(k in map){const d=map[k];if(d===s.dir)s.page=(s.page+1)%this.pages().length;s.dir=d}
+    if(k==='Enter'){if(s.dir>=0){send(img(this.pages()[s.page][s.dir]));s.dir=-1;s.page=0}else{pick(1)}}}
+},
+{ id:'d', name:'Voz con emotes en línea', tag:'lo que más gana con 600',
+  desc:'Con tantos emotes, una palabra dicha coincide con muchos. La palabra se cambia sola por el que más se usa, y ▲ abre la lista: primero los que empiezan igual, luego los que la contienen, con el total. ◀ ▶ y ▼ recorren la lista entera sin salir de la frase.',
+  keys:[['◀ ▶','palabra'],['▲','alternativas'],['OK','enviar / elegir'],['Atrás','cancelar']],
+  init(){const w1=VOICEQ,w2=(TOP[1]||TOP[0]).code.toLowerCase();
+    this.s={phase:'listen',i:-1,alt:-1,altPage:0,words:[{t:'jajaja'},{t:'ese'},{t:'boss'},{t:'está'},{t:'roto'},{t:w2,q:w2},{t:'buena'},{t:'suerte'},{t:w1,q:w1}]};
+    for(const w of this.s.words)if(w.q){w.alts=searchAll(w.q);w.pick=w.alts.length&&w.alts[0].code.toLowerCase()===w.q?0:-1}
+    clearTimeout(this.tm);this.tm=setTimeout(()=>{if(this.s.phase==='listen'){this.s.phase='confirm';this.s.i=this.s.words.length;draw()}},2400)},
+  render(){const s=this.s;
+    if(s.phase==='listen'){mount.innerHTML=`<div class="d sheet"><div class="top"><div class="mic"><i class="ph-fill ph-microphone"></i></div>${wave(12)}
+      <div class="text"><span>${s.words.slice(0,6).map(w=>w.t).join(' ')}</span><span class="p">buena suerte…</span></div></div>
+      <div class="acts">${hint(['OK','terminar de hablar'],['Atrás','cancelar'])}</div></div>`;return}
+    const PER=6;
+    const w=s.words.map((x,k)=>{const on=k===s.i;let inner=x.t,cls='w';
+      if(x.alts&&x.alts.length){if(x.pick>=0){const e=x.alts[x.pick];inner=`${img(e)}<span>${e.code}</span>`;cls+=' sw'}else cls+=' em'}
+      let alts='';
+      if(on&&s.alt>=0&&x.alts){const from=s.altPage*PER,page=x.alts.slice(from,from+PER);
+        alts=`<div class="alts"><div class="cap"><span>«${x.q}» · ${x.alts.length} emotes</span><span>${from+1}-${from+page.length}</span></div>
+          <div class="row">${page.map((a,j)=>`<span class="alt${from+j===s.alt?' on':''}">${img(a)}${a.code}</span>`).join('')}</div>
+          <div class="row"><span class="alt${s.alt===x.alts.length?' on':''}">dejar «${x.t}» como texto</span></div></div>`}
+      return `<span class="${cls}${on?' on':''}">${inner}${alts}</span>`}).join('');
+    mount.innerHTML=`<div class="d sheet"><div class="top"><div class="mic idle"><i class="ph ph-microphone"></i></div><div class="text">${w}</div></div>
+      <div class="acts"><span class="btn${s.i===s.words.length?' on':''}"><i class="ph-bold ph-paper-plane-right"></i>Enviar</span><span class="btn"><i class="ph ph-arrow-counter-clockwise"></i>Repetir</span>
+      ${hint(...(s.alt>=0?[['◀▶','emote'],['▼','más'],['OK','elegir'],['Atrás','cerrar']]:[['◀▶','palabra'],['▲','cambiar emote'],['OK','enviar']]))}</div></div>`},
+  key(k){const s=this.s,PER=6;
+    if(s.phase==='listen'){if(k==='Enter'){clearTimeout(this.tm);s.phase='confirm';s.i=s.words.length}return}
+    const x=s.words[s.i];
+    if(s.alt>=0){const n=x.alts.length;
+      if(k==='ArrowRight')s.alt=Math.min(n,s.alt+1);
+      if(k==='ArrowLeft')s.alt=Math.max(0,s.alt-1);
+      if(k==='ArrowDown')s.alt=s.alt<n?Math.min(n,(Math.floor(s.alt/PER)+1)*PER):n;
+      if(k==='ArrowUp')s.alt=s.alt===n?Math.floor((n-1)/PER)*PER:Math.max(0,s.alt-PER);
+      if(k==='Backspace'){s.alt=-1;return}
+      if(k==='Enter'){x.pick=s.alt===n?-1:s.alt;s.alt=-1;return}
+      s.altPage=s.alt===n?Math.floor((n-1)/PER):Math.floor(s.alt/PER);return}
+    if(k==='ArrowRight')s.i=Math.min(s.words.length,s.i+1);
+    if(k==='ArrowLeft')s.i=Math.max(0,s.i-1);
+    if(k==='ArrowUp'&&x&&x.alts&&x.alts.length){s.alt=Math.max(0,x.pick);s.altPage=Math.floor(s.alt/PER)}
+    if(k==='Enter'&&s.i===s.words.length){send(s.words.map(w=>w.alts&&w.pick>=0?img(w.alts[w.pick]):w.t).join(' '));this.init()}}
+},
+{ id:'e', name:'Compositor con frases', tag:'recientes y búsqueda por voz',
+  desc:'La fila de emotes ya no intenta enseñarlos todos: son tus 10 recientes y una pieza «Buscar» al final. Buscar dicta un nombre y cambia la fila por los resultados, con su total; ◀ ▶ los recorre y OK los suma al borrador. «Todos» abre la rejilla B.',
+  keys:[['◀ ▶','pieza'],['▲ ▼','fila'],['OK','añadir'],['Atrás','borrar última']],
+  init(){this.s={r:0,c:0,draft:[],res:null,listening:false}},
+  rows(){const s=this.s;const ems=(s.res||TOP.slice(0,10)).map(e=>({k:'em',e,h:img(e)}));
+    return [
+    {l:'Frases',items:[{k:'mic',h:'<i class="ph-fill ph-microphone"></i>Dictar'},...['jajaja','GG','buenas!','F','nooo','vamos!!'].map(t=>({k:'txt',t,h:t})),{k:'send',h:'<i class="ph-bold ph-paper-plane-right"></i>Enviar'}]},
+    {l:s.res?`«${VOICEQ}»`:'Recientes',n:s.res?`${s.res.length} de ${ALL.length}`:`de ${ALL.length}`,items:[...(s.res?[{k:'clear',h:'<i class="ph ph-x"></i>'}]:[]),...ems.slice(Math.max(0,Math.min(s.r===1?s.c-6:0,ems.length-10))).slice(0,10),{k:'search',h:s.listening?wave(5):'<i class="ph ph-microphone"></i>Buscar'},{k:'all',h:'Todos'}]},
+  ]},
+  render(){const s=this.s,rows=this.rows();
+    const d=s.draft.length?s.draft.map(p=>p.e?img(p.e):p.t).join(' '):'<span class="ph">Tu mensaje</span>';
+    // focus index -> visible item: map by identity
+    const full=this.fullRow(1);
+    mount.innerHTML=`<div class="e"><div class="draft">${d}<span class="caret"></span></div><div class="rows">
+      ${rows.map((r,ri)=>`<div class="row"><span class="lbl">${r.l}${r.n?`<span class="n">${r.n}</span>`:''}</span>${r.items.map(it=>{const idx=ri===0?rows[0].items.indexOf(it):full.findIndex(f=>f.k===it.k&&f.e===it.e);return `<span class="k${it.k==='em'?' em':''}${it.k==='send'?' send':''}${it.k==='all'||it.k==='search'?' more':''}${ri===s.r&&idx===s.c?' on':''}">${it.h}</span>`}).join('')}</div>`).join('')}
+      </div></div>`},
+  fullRow(r){const s=this.s;if(r===0)return this.rows()[0].items;const ems=(s.res||TOP.slice(0,10)).map(e=>({k:'em',e}));return [...(s.res?[{k:'clear'}]:[]),...ems,{k:'search'},{k:'all'}]},
+  key(k){const s=this.s;if(s.listening)return;const row=this.fullRow(s.r),n=row.length;
+    if(k==='ArrowRight')s.c=Math.min(n-1,s.c+1);
+    if(k==='ArrowLeft')s.c=Math.max(0,s.c-1);
+    if(k==='ArrowDown'||k==='ArrowUp'){s.r=1-s.r;s.c=Math.min(s.c,this.fullRow(s.r).length-1)}
+    if(k==='Backspace')s.draft.pop();
+    if(k==='Enter'){const it=row[s.c];
+      if(it.k==='txt')s.draft.push({t:it.t});
+      if(it.k==='em')s.draft.push({e:it.e});
+      if(it.k==='mic'){s.draft.push({t:'qué jugadón'});toast('Dictado añadido')}
+      if(it.k==='search'){s.listening=true;listen(()=>{s.listening=false;s.res=searchAll(VOICEQ);s.c=1})}
+      if(it.k==='clear'){s.res=null;s.c=0}
+      if(it.k==='all')pick(1);
+      if(it.k==='send'&&s.draft.length){send(s.draft.map(p=>p.e?img(p.e):p.t).join(' '));s.draft=[]}}}
+},
+];
+
+/* ---------- shell ---------- */
+let cur=0;
+function draw(){OPTIONS[cur].render();document.querySelectorAll('#bar button').forEach((b,k)=>b.classList.toggle('on',k===cur))}
+function pick(k){cur=k;const o=OPTIONS[k];o.init();
+  document.getElementById('title').textContent=`${String.fromCharCode(65+k)}. ${o.name}`;
+  document.getElementById('desc').textContent=o.desc;
+  document.getElementById('keys').innerHTML=o.keys.map(([a,b])=>`<span class="key"><b>${a}</b> ${b}</span>`).join('');
+  draw()}
+function setChannel(login){loadChannel(login);seedChat();renderChat();
+  document.querySelectorAll('#chbar button').forEach(b=>b.classList.toggle('on',b.dataset.c===login));pick(cur)}
+document.getElementById('chbar').innerHTML=Object.keys(window.CHANNELS).map(c=>{const s=window.CHANNELS[c].sets;const n=PROV.reduce((a,p)=>a+(s[p]||[]).length,0);
+  return `<button data-c="${c}">${c} <span>${PROV.map(p=>`${p} ${(s[p]||[]).length}`).join(' · ')} = ${n}</span></button>`}).join('');
+document.getElementById('bar').innerHTML=OPTIONS.map((o,k)=>`<button data-k="${k}">${String.fromCharCode(65+k)}. ${o.name} <span>${o.tag}</span></button>`).join('');
+document.getElementById('chbar').addEventListener('click',e=>{const b=e.target.closest('button');if(b){setChannel(b.dataset.c);b.blur()}});
+document.getElementById('bar').addEventListener('click',e=>{const b=e.target.closest('button');if(b){pick(+b.dataset.k);b.blur()}});
+addEventListener('keydown',e=>{
+  if(/^[1-5]$/.test(e.key)){pick(+e.key-1);return}
+  const k=e.key==='Escape'?'Backspace':e.key;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Backspace'].includes(k)){e.preventDefault();OPTIONS[cur].key(k);draw()}
+});
+setChannel(Object.keys(window.CHANNELS)[0]);
+</script>
+</body></html>

@@ -139,7 +139,14 @@
     <string name="voice_not_understood">No te entendí</string>
     <string name="voice_error">Error de voz (%1$d)</string>
     <string name="voice_listening">Escuchando…</string>
-    <string name="voice_hint">◀ ▶ elegir · OK confirmar · Atrás cancelar</string>
+    <string name="voice_hint">◀ ▶ palabra · ▲ cambiar emote · OK enviar · Atrás cancelar</string>
+    <string name="voice_hint_list">◀ ▶ emote · ▼ más · OK elegir · Atrás cerrar</string>
+    <string name="voice_alts">«%1$s» · %2$d emotes · %3$d–%4$d</string>
+    <string name="voice_keep_text">Dejar «%1$s» como texto</string>
+    <string name="cross_ok">OK</string>
+    <string name="cross_pick">Elige una flecha</string>
+    <string name="cross_all">OK: ver los %1$d</string>
+    <string name="cross_send">OK enviar · otra vez: 4 más</string>
     <string name="chat_waiting">Esperando mensajes…</string>
     <string name="chat_shared">Chat compartido</string>
     <string name="chat_pinned_by">fijado por %1$s</string>
@@ -234,4 +241,14 @@
     </plurals>
     <string name="home_channel_live">En vivo ahora</string>
     <string name="update_toast_hint">Instálala desde Ajustes</string>
+    <string name="back_home">Volver al inicio</string>
+    <string name="watch_videos">Ver videos</string>
+    <string name="go_now">Ir ahora</string>
+    <string name="stay_here">Quedarme aquí</string>
+    <string name="end_live_for">%1$s estuvo en vivo %2$s.</string>
+    <string name="end_resume">Si vuelve, se reproduce sola.</string>
+    <string name="raid_title">Raid a %1$s</string>
+    <string name="raid_detail">%1$s te lleva a su canal. Cambias en %2$d s.</string>
+    <string name="end_followed">En vivo de tus canales</string>
+    <string name="end_or_pick">O elige otro canal</string>
 </resources>

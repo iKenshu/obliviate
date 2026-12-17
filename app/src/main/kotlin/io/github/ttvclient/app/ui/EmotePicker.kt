@@ -26,6 +26,10 @@ import androidx.tv.material3.Text
 import io.github.ttvclient.app.image.AnimationBudget
 import io.github.ttvclient.app.image.EmoteImage
 import io.github.ttvclient.emotes.Emote
+import io.github.ttvclient.emotes.QuickCross
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
 
 private const val LEAD_SLOTS = 3
 
@@ -60,3 +64,59 @@ internal fun EmoteStrip(emotes: List<Emote>, index: Int, budget: AnimationBudget
         }
     }
 }
+
+/**
+ * Design C: the most used emotes on the four arrows, as a small plus beside the chat so the
+ * centre of the video stays clear. The same arrow again turns to the next four; OK sends the
+ * chosen one, or opens the full strip when none is chosen.
+ */
+@Composable
+internal fun QuickCrossView(cross: QuickCross, total: Int, modifier: Modifier = Modifier) {
+    val slot = @Composable { k: Int ->
+        val e = cross.slots[k]
+        val on = e != null && cross.dir == QuickCross.ARROWS[k]
+        // Static even when chosen: swapping to the animated file blanks the chip while it loads.
+        CrossChip(on) { if (e != null) EmoteImage(e, minOf(40f, 52f / e.aspectRatio.coerceAtLeast(0.1f)).dp, null, animate = false) }
+    }
+    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(CROSS_GAP)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(CROSS_GAP)) { Spacer(Modifier.size(CROSS_CHIP)); slot(0); Spacer(Modifier.size(CROSS_CHIP)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(CROSS_GAP)) {
+                slot(3)
+                CrossChip(false) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(t(R.string.cross_ok), color = Ink, fontSize = 16.sp)
+                        if (cross.pages > 1) Text("${cross.page + 1}/${cross.pages}", color = Muted, fontSize = 13.sp)
+                    }
+                }
+                slot(1)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(CROSS_GAP)) { Spacer(Modifier.size(CROSS_CHIP)); slot(2); Spacer(Modifier.size(CROSS_CHIP)) }
+        }
+        val chosen = cross.chosen
+        Column(
+            Modifier.widthIn(max = CROSS_CHIP * 3 + CROSS_GAP * 2).background(CrossScrim, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            Text(chosen?.code ?: t(R.string.cross_pick), color = Ink, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (chosen != null) t(R.string.cross_send) else t(R.string.cross_all, total), color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun CrossChip(on: Boolean, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.size(CROSS_CHIP)
+            .background(if (on) CrossScrimOn else CrossScrim, shape)
+            .border(if (on) 2.dp else 1.dp, if (on) Focus else Color(0x26FFFFFF), shape),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+private val CROSS_CHIP = 64.dp
+private val CROSS_GAP = 12.dp
+// Per-chip scrims instead of one big surface; dense enough that Muted text holds 4.5:1 over a bright frame.
+private val CrossScrim = Color(0xE6171524)
+private val CrossScrimOn = Color(0xF2302B4A)

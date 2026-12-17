@@ -558,7 +558,7 @@ private fun AccountDialog(login: String, onDismiss: () -> Unit, onSignOut: () ->
     }
 }
 
-private fun parseUtc(iso: String): Long? = runCatching {
+internal fun parseUtc(iso: String): Long? = runCatching {
     SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT)
         .apply { timeZone = TimeZone.getTimeZone("UTC") }
         .parse(iso)?.time

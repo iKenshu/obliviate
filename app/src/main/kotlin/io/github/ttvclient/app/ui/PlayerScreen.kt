@@ -57,6 +57,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import io.github.ttvclient.api.Raid
 import io.github.ttvclient.app.ChatViewModel
 import io.github.ttvclient.app.image.AnimationBudget
 import io.github.ttvclient.app.image.EmoteClock
@@ -76,6 +77,9 @@ fun PlayerScreen(
     now: NowInfo? = null,
     pip: PipHost? = null,
     onVideos: (() -> Unit)? = null,
+    raid: Raid? = null,
+    onStay: () -> Unit = {},
+    onHome: () -> Unit = {},
 ) {
     val stats by player.stats.collectAsStateWithLifecycle()
     val messages by chat.messages.collectAsStateWithLifecycle()
@@ -246,6 +250,41 @@ fun PlayerScreen(
         }
     }
 
+    // The end screen replaces the video when the channel goes offline or raids someone.
+    val ending = stats.offline || raid != null
+    var liveNow by remember { mutableStateOf<List<io.github.ttvclient.api.LiveChannel>>(emptyList()) }
+    var popular by remember { mutableStateOf(false) }
+    var endIndex by remember { mutableIntStateOf(0) }
+    var countdown by remember { mutableIntStateOf(RAID_SECONDS) }
+    val endChannels = liveNow.filter { !it.login.equals(raid?.targetLogin, ignoreCase = true) }.take(3)
+    val endActions = if (raid != null) listOf(
+        t(R.string.go_now) to { pip?.onSwitch?.invoke(raid.targetLogin) ?: Unit },
+        t(R.string.stay_here) to onStay,
+    ) else listOfNotNull(
+        t(R.string.back_home) to onHome,
+        onVideos?.let { t(R.string.watch_videos) to it },
+    )
+    LaunchedEffect(ending, raid != null) {
+        if (!ending) return@LaunchedEffect
+        showControls = false
+        menuIndex = null
+        pickerOpen = false
+        emotesOpen = false
+        endIndex = -1
+        // Nobody followed is live: fall back to the most watched, as the home screen does.
+        val followed = runCatching { pip?.followed?.invoke() }.getOrNull().orEmpty()
+        popular = followed.isEmpty()
+        liveNow = followed.ifEmpty { pip?.candidates?.invoke().orEmpty() }
+        // A raid starts on "go now"; otherwise on the first channel, or the first button.
+        if (endIndex < 0) endIndex = if (raid != null) minOf(liveNow.count { !it.login.equals(raid.targetLogin, true) }, 3) else 0
+    }
+    LaunchedEffect(raid) {
+        if (raid == null) return@LaunchedEffect
+        for (s in RAID_SECONDS downTo 1) { countdown = s; delay(1_000) }
+        pip?.onSwitch?.invoke(raid.targetLogin)
+    }
+    BackHandler(enabled = raid != null) { onStay() }
+
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
@@ -274,6 +313,20 @@ fun PlayerScreen(
                     e.key == Key.DirectionLeft || e.key == Key.DirectionRight
                 if (!isOk && !isArrow) return@onKeyEvent false
                 poke++
+                if (ending) {
+                    val cards = endChannels.size
+                    val i = endIndex.coerceIn(0, cards + endActions.lastIndex)
+                    endIndex = when (e.key) {
+                        Key.DirectionLeft -> if (i == cards) i else (i - 1).coerceAtLeast(0)
+                        Key.DirectionRight -> if (i == cards - 1) i else (i + 1).coerceAtMost(cards + endActions.lastIndex)
+                        Key.DirectionUp -> if (i >= cards && cards > 0) 0 else i
+                        Key.DirectionDown -> if (i < cards) cards else i
+                        else -> i.also {
+                            if (i < cards) pip?.onSwitch?.invoke(endChannels[i].login) else endActions[i - cards].second()
+                        }
+                    }
+                    return@onKeyEvent true
+                }
                 when (val v = voice.state) {
                     is VoiceState.Confirm -> when {
                         e.key == Key.DirectionLeft -> voice.sel = (voice.sel - 1).coerceAtLeast(0)
@@ -375,6 +428,18 @@ fun PlayerScreen(
                         .background(Color(0xCC000000), RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
+            if (ending) EndScreen(
+                name = now?.live?.displayName ?: player.channel,
+                avatarUrl = now?.avatarUrl,
+                startedAt = now?.live?.startedAt,
+                raid = raid,
+                countdown = countdown,
+                channels = endChannels,
+                popular = popular,
+                actions = endActions.map { it.first },
+                selected = endIndex,
+                modifier = Modifier.padding(end = if (chatSize.isOverlay) chatSize.widthDp.dp else 0.dp),
+            )
             if (showHud) Hud(player.channel, stats, perf, Modifier.align(Alignment.TopStart))
             if (stats.adBreak) {
                 Row(
@@ -509,6 +574,7 @@ internal fun PreviewSurface(exo: ExoPlayer) {
 }
 
 private val OverlayVeil = Brush.horizontalGradient(0f to Color.Transparent, 0.65f to ChatBg.copy(alpha = 0.69f), 1f to ChatBg.copy(alpha = 0.69f))
+private const val RAID_SECONDS = 8
 private const val CONTROLS_IDLE_MS = 5_000L
 private const val PREVIEW_DELAY_MS = 500L
 private const val PIN_OPEN_MS = 8_000L

@@ -234,4 +234,14 @@
     </plurals>
     <string name="home_channel_live">En vivo ahora</string>
     <string name="update_toast_hint">Instálala desde Ajustes</string>
+    <string name="back_home">Volver al inicio</string>
+    <string name="watch_videos">Ver videos</string>
+    <string name="go_now">Ir ahora</string>
+    <string name="stay_here">Quedarme aquí</string>
+    <string name="end_live_for">%1$s estuvo en vivo %2$s.</string>
+    <string name="end_resume">Si vuelve, se reproduce sola.</string>
+    <string name="raid_title">Raid a %1$s</string>
+    <string name="raid_detail">%1$s te lleva a su canal. Cambias en %2$d s.</string>
+    <string name="end_followed">En vivo de tus canales</string>
+    <string name="end_or_pick">O elige otro canal</string>
 </resources>

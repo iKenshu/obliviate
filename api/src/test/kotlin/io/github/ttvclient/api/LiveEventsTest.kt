@@ -65,4 +65,13 @@ class LiveEventsTest {
         assertTrue(alerts.offer(a, 2000))
         assertEquals(emptyList<LiveChannel>(), alerts.update(listOf(a), 3000))
     }
+
+    @Test
+    fun raidOnlyFiresOnGo() {
+        fun frame(type: String) = """{"type":"MESSAGE","data":{"topic":"raid.1","message":"{\"type\":\"$type\",\"raid\":{\"target_login\":\"abc\",\"target_display_name\":\"Abc\",\"target_profile_image\":\"https://x/a-%s.png\"}}"}}"""
+        assertEquals(Raid("abc", "Abc", "https://x/a-70x70.png"), LiveEvents.parseRaid(frame("raid_go_v2")))
+        assertNull(LiveEvents.parseRaid(frame("raid_update_v2")))
+        assertNull(LiveEvents.parseRaid("""{"type":"RESPONSE","error":""}"""))
+    }
 }
+

@@ -53,6 +53,8 @@ import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 data class PlayerStats(
+    /** Twitch says the channel isn't live. */
+    val offline: Boolean = false,
     val status: String = "idle",
     val video: String = "-",
     val decoder: String = "-",
@@ -229,9 +231,11 @@ class PlayerViewModel(
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) failures = 0
+                // The playlist closed: ask again, so "offline" comes from Twitch and not from a hiccup.
+                if (state == Player.STATE_ENDED) load(retryDelayMs = 2_000)
                 val stalled = state == Player.STATE_BUFFERING && lastState == Player.STATE_READY
                 lastState = state
-                update { it.copy(status = stateName(state), rebuffers = it.rebuffers + if (stalled) 1 else 0) }
+                update { it.copy(status = stateName(state), offline = it.offline && state != Player.STATE_READY, rebuffers = it.rebuffers + if (stalled) 1 else 0) }
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -421,7 +425,7 @@ class PlayerViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: StreamOfflineException) {
-                update { it.copy(status = "offline") }
+                update { it.copy(status = "offline", offline = true) }
                 load(retryDelayMs = 30_000)
             } catch (e: Exception) {
                 update { it.copy(status = "resolve failed: ${e.message}") }

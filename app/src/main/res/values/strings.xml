@@ -237,4 +237,14 @@
     </plurals>
     <string name="home_channel_live">Live now</string>
     <string name="update_toast_hint">Install it from Settings</string>
+    <string name="back_home">Back to home</string>
+    <string name="watch_videos">Watch videos</string>
+    <string name="go_now">Go now</string>
+    <string name="stay_here">Stay here</string>
+    <string name="end_live_for">%1$s was live for %2$s.</string>
+    <string name="end_resume">If the stream comes back, it plays by itself.</string>
+    <string name="raid_title">Raid to %1$s</string>
+    <string name="raid_detail">%1$s is taking you to their channel. Switching in %2$d s.</string>
+    <string name="end_followed">Live from your channels</string>
+    <string name="end_or_pick">Or pick another channel</string>
 </resources>

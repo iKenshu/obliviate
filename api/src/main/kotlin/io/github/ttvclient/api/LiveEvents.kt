@@ -7,6 +7,8 @@ import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -27,6 +29,9 @@ import okhttp3.WebSocketListener
 /** A channel went live ([live] true, "stream-up") or offline ("stream-down"). */
 data class LiveEvent(val channelId: String, val live: Boolean)
 
+/** The watched channel is sending its viewers to [targetLogin] right now. */
+data class Raid(val targetLogin: String, val targetName: String, val targetAvatar: String?)
+
 /**
  * Instant "went live" signals for many channels over Twitch's public PubSub topic
  * `video-playback-by-id.<id>`, which needs no login. A connection takes 50 topics, so the ids are
@@ -40,24 +45,29 @@ class LiveEvents(
 ) {
     fun watch(channelIds: Collection<String>): Flow<LiveEvent> = channelFlow {
         for (chunk in channelIds.distinct().chunked(TOPICS_PER_SOCKET)) {
-            launch {
-                while (true) {
-                    try {
-                        socket(chunk).collect { send(it) }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                    }
-                    delay(reconnectMs)
-                }
-            }
+            launch { reconnecting(listenMessage(chunk), ::parse).collect { send(it) } }
         }
     }
 
-    private fun socket(ids: List<String>): Flow<LiveEvent> = callbackFlow {
+    /** Raids leaving [channelId], from the public topic `raid.<id>`. */
+    fun raids(channelId: String): Flow<Raid> = reconnecting(listenMessage(listOf("$RAID_TOPIC$channelId"), prefix = ""), ::parseRaid)
+
+    private fun <T : Any> reconnecting(listen: String, parse: (String) -> T?): Flow<T> = flow {
+        while (true) {
+            try {
+                emitAll(socket(listen, parse))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            delay(reconnectMs)
+        }
+    }
+
+    private fun <T : Any> socket(listen: String, parse: (String) -> T?): Flow<T> = callbackFlow {
         val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                webSocket.send(listenMessage(ids))
+                webSocket.send(listen)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -89,15 +99,29 @@ class LiveEvents(
         const val TOPICS_PER_SOCKET = 50
         private const val TOPIC = "video-playback-by-id."
 
-        internal fun listenMessage(ids: List<String>): String = buildJsonObject {
+        private const val RAID_TOPIC = "raid."
+
+        internal fun listenMessage(ids: List<String>, prefix: String = TOPIC): String = buildJsonObject {
             put("type", "LISTEN")
             put("nonce", "live")
-            putJsonObject("data") { putJsonArray("topics") { ids.forEach { add(JsonPrimitive("$TOPIC$it")) } } }
+            putJsonObject("data") { putJsonArray("topics") { ids.forEach { add(JsonPrimitive("$prefix$it")) } } }
         }.toString()
 
         internal fun isReconnect(text: String): Boolean =
             runCatching { Json.parseToJsonElement(text).jsonObject["type"]?.jsonPrimitive?.contentOrNull == "RECONNECT" }
                 .getOrDefault(false)
+
+        /** Only `raid_go_v2`: the earlier `raid_update_v2` can still be cancelled. */
+        internal fun parseRaid(text: String): Raid? = runCatching {
+            val data = Json.parseToJsonElement(text).jsonObject["data"] as? JsonObject ?: return null
+            if (data["topic"]?.jsonPrimitive?.contentOrNull?.startsWith(RAID_TOPIC) != true) return null
+            val inner = Json.parseToJsonElement(data["message"]?.jsonPrimitive?.contentOrNull ?: return null).jsonObject
+            if (inner["type"]?.jsonPrimitive?.contentOrNull != "raid_go_v2") return null
+            val raid = inner["raid"] as? JsonObject ?: return null
+            fun field(name: String) = raid[name]?.jsonPrimitive?.contentOrNull
+            val login = field("target_login") ?: return null
+            Raid(login, field("target_display_name") ?: login, field("target_profile_image")?.replace("%s", "70x70"))
+        }.getOrNull()
 
         internal fun parse(text: String): LiveEvent? = runCatching {
             val root = Json.parseToJsonElement(text).jsonObject

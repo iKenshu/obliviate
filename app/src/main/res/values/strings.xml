@@ -226,6 +226,10 @@
         <item quantity="one">%d video saved on this TV.</item>
         <item quantity="other">%d videos saved on this TV.</item>
     </plurals>
+    <string name="settings_player_layout">Player layout</string>
+    <string name="settings_player_layout_detail">Where the channel name and title show while watching.</string>
+    <string name="player_layout_classic">Top</string>
+    <string name="player_layout_lower_third">Bottom</string>
     <string name="settings_high_quality">High quality (HEVC/AV1)</string>
     <string name="settings_high_quality_detail">Uses HEVC/AV1 when the channel sends it. Turn it off if the video stutters.</string>
     <string name="quality_source">%1$s (source)</string>

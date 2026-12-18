@@ -52,6 +52,7 @@ fun SettingsScreen(settings: AppSettings, progress: VodProgress, updater: Update
     var showResume by remember { mutableStateOf(settings.showResume) }
     var language by remember { mutableStateOf(settings.language) }
     var highQuality by remember { mutableStateOf(settings.highQuality) }
+    var lowerThird by remember { mutableStateOf(settings.lowerThird) }
     var saved by remember { mutableIntStateOf(progress.count()) }
     var update by remember { mutableStateOf<UpdateState>(UpdateState.Checking) }
     val scope = rememberCoroutineScope()
@@ -95,6 +96,14 @@ fun SettingsScreen(settings: AppSettings, progress: VodProgress, updater: Update
                 language = Language.entries[(language.ordinal + 1) % Language.entries.size]
                 settings.language = language
                 AppText.use(language)
+            }
+            SettingRow(
+                title = t(R.string.settings_player_layout),
+                detail = t(R.string.settings_player_layout_detail),
+                value = t(if (lowerThird) R.string.player_layout_lower_third else R.string.player_layout_classic),
+            ) {
+                lowerThird = !lowerThird
+                settings.lowerThird = lowerThird
             }
             if (hardwareCodecs.isNotEmpty()) SettingRow(
                 title = t(R.string.settings_high_quality),

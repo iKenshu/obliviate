@@ -18,6 +18,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(HIGH_QUALITY, true)
         set(v) = prefs.edit().putBoolean(HIGH_QUALITY, v).apply()
 
+    /** Player info layout: false = header on top, true = channel info over the controls (lower third). */
+    var lowerThird: Boolean
+        get() = prefs.getBoolean(LOWER_THIRD, false)
+        set(v) = prefs.edit().putBoolean(LOWER_THIRD, v).apply()
+
     /** Whether the "went live" card is silenced for this channel. */
     fun isMuted(userId: String): Boolean = userId in prefs.getStringSet(MUTED, emptySet()).orEmpty()
 
@@ -35,6 +40,7 @@ class AppSettings(context: Context) {
         const val SHOW_RESUME = "show_resume"
         const val LANGUAGE = "language"
         const val HIGH_QUALITY = "high_quality"
+        const val LOWER_THIRD = "lower_third"
         const val MUTED = "muted_alerts"
     }
 }

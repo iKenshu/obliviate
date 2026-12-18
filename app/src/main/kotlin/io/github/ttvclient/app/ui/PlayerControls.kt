@@ -71,13 +71,15 @@ internal fun PlayerControls(
     menuIndex: Int?,
     modifier: Modifier = Modifier,
     above: (@Composable () -> Unit)? = null,
+    header: (@Composable () -> Unit)? = null,
 ) {
     Box(
         modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color(0x80000000), 1f to Color(0xCC000000))),
     ) {
-        Column(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 56.dp, bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = if (header != null) 96.dp else 56.dp, bottom = 16.dp)) {
+        header?.invoke()
         if (above != null) {
             above()
             Spacer(Modifier.height(TooltipClearance))

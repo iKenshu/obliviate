@@ -35,6 +35,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import io.github.ttvclient.app.TtvApp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -85,6 +87,7 @@ fun PlayerScreen(
     onStay: () -> Unit = {},
     onHome: () -> Unit = {},
 ) {
+    val lowerThird = (LocalContext.current.applicationContext as TtvApp).settings.lowerThird
     val stats by player.stats.collectAsStateWithLifecycle()
     val messages by chat.messages.collectAsStateWithLifecycle()
     val channelPin by chat.pin.collectAsStateWithLifecycle()
@@ -484,7 +487,7 @@ fun PlayerScreen(
                     overlay = chatSize,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(top = if (pip?.channel != null) 233.dp else 27.dp, end = 28.dp, bottom = if (showControls) 96.dp else 15.dp)
+                        .padding(top = if (pip?.channel != null) 233.dp else 27.dp, end = 28.dp, bottom = if (showControls) (if (lowerThird) 190.dp else 96.dp) else 15.dp)
                         .width(chatSize.widthDp.dp)
                         .fillMaxHeight(),
                 )
@@ -503,8 +506,9 @@ fun PlayerScreen(
             }
             val alpha by animateFloatAsState(if (showControls) 1f else 0f, tween(200), label = "controls")
             if (alpha > 0f) {
-                NowHeader(
-                    displayName = now?.live?.displayName ?: player.channel,
+                val name = now?.live?.displayName ?: player.channel
+                if (!lowerThird) NowHeader(
+                    displayName = name,
                     info = now,
                     modifier = Modifier.align(Alignment.TopStart).graphicsLayer { this.alpha = alpha },
                 )
@@ -517,6 +521,7 @@ fun PlayerScreen(
                     focused = focused,
                     menuIndex = menuIndex,
                     modifier = Modifier.align(Alignment.BottomStart).graphicsLayer { this.alpha = alpha },
+                    header = if (lowerThird) ({ NowLowerThird(name, now) }) else null,
                 )
             }
         }

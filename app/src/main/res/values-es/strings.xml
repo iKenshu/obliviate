@@ -223,10 +223,6 @@
         <item quantity="one">%d video guardado en esta TV.</item>
         <item quantity="other">%d videos guardados en esta TV.</item>
     </plurals>
-    <string name="settings_player_layout">Diseño del reproductor</string>
-    <string name="settings_player_layout_detail">Dónde se muestran el nombre y el título del canal al ver.</string>
-    <string name="player_layout_classic">Arriba</string>
-    <string name="player_layout_lower_third">Abajo</string>
     <string name="settings_high_quality">Calidad alta (HEVC/AV1)</string>
     <string name="settings_high_quality_detail">Usa HEVC/AV1 cuando el canal lo envía. Desactívala si el video se traba.</string>
     <string name="quality_source">%1$s (fuente)</string>

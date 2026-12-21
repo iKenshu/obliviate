@@ -18,6 +18,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(HIGH_QUALITY, true)
         set(v) = prefs.edit().putBoolean(HIGH_QUALITY, v).apply()
 
+    /** Snow and lights on Home. Off by default: the TV is the limit, not the season. */
+    var festive: Boolean
+        get() = prefs.getBoolean(FESTIVE, false)
+        set(v) = prefs.edit().putBoolean(FESTIVE, v).apply()
+
     /** Whether the "went live" card is silenced for this channel. */
     fun isMuted(userId: String): Boolean = userId in prefs.getStringSet(MUTED, emptySet()).orEmpty()
 
@@ -35,6 +40,7 @@ class AppSettings(context: Context) {
         const val SHOW_RESUME = "show_resume"
         const val LANGUAGE = "language"
         const val HIGH_QUALITY = "high_quality"
+        const val FESTIVE = "festive"
         const val MUTED = "muted_alerts"
     }
 }

@@ -55,6 +55,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -104,6 +105,7 @@ fun FollowingScreen(
     onSearch: () -> Unit,
     onCategories: () -> Unit,
     onSettings: () -> Unit,
+    background: Brush = SolidColor(Bg),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     LifecycleStartEffect(vm) {
@@ -138,7 +140,7 @@ fun FollowingScreen(
         .then(if (login == target) Modifier.focusRequester(cardFocus) else Modifier)
         .onFocusChanged { if (it.isFocused) vm.lastFocused = login }
 
-    Row(Modifier.fillMaxSize().background(Bg)) {
+    Row(Modifier.fillMaxSize().background(background)) {
         if (following != null && (following.live.isNotEmpty() || following.offline.isNotEmpty())) {
             FollowingRail(
                 live = following.live,

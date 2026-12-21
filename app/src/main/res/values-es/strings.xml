@@ -223,6 +223,8 @@
         <item quantity="one">%d video guardado en esta TV.</item>
         <item quantity="other">%d videos guardados en esta TV.</item>
     </plurals>
+    <string name="settings_festive">Nieve en Inicio</string>
+    <string name="settings_festive_detail">Nieve cayendo y un fondo color vino. Desactívala si Inicio va lento.</string>
     <string name="settings_high_quality">Calidad alta (HEVC/AV1)</string>
     <string name="settings_high_quality_detail">Usa HEVC/AV1 cuando el canal lo envía. Desactívala si el video se traba.</string>
     <string name="quality_source">%1$s (fuente)</string>

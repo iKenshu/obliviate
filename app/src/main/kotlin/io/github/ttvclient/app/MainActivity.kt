@@ -5,6 +5,10 @@ import android.os.Bundle
 import android.os.SystemClock
 import io.github.ttvclient.api.Raid
 import io.github.ttvclient.app.ui.ClipScreen
+import androidx.compose.ui.graphics.SolidColor
+import io.github.ttvclient.app.ui.Bg
+import io.github.ttvclient.app.ui.Festive
+import io.github.ttvclient.app.ui.FestiveBackground
 import io.github.ttvclient.app.ui.Sleep
 import io.github.ttvclient.stream.TwitchStreamClient
 import android.view.WindowManager
@@ -244,18 +248,22 @@ class MainActivity : ComponentActivity() {
                         val preview = remember { FocusPreview(app, app.http) }
                         DisposableEffect(preview) { onDispose { preview.release() } }
                         val resume = remember { if (app.settings.showResume) app.vodProgress.recent() else emptyList() }
-                        FollowingScreen(
-                            vm,
-                            preview,
-                            account?.login.orEmpty(),
-                            resume = resume,
-                            onResume = { r -> dest = Dest.Vod(r.video, Dest.Channel(r.channel), back = Dest.Following) },
-                            onOpen = { dest = Dest.Player(it, back = Dest.Following) },
-                            onChannel = { dest = Dest.Channel(it) },
-                            onSearch = { dest = Dest.Search },
-                            onCategories = { dest = Dest.Categories },
-                            onSettings = { dest = Dest.Settings },
-                        )
+                        val home: @Composable () -> Unit = {
+                            FollowingScreen(
+                                vm,
+                                preview,
+                                account?.login.orEmpty(),
+                                resume = resume,
+                                onResume = { r -> dest = Dest.Vod(r.video, Dest.Channel(r.channel), back = Dest.Following) },
+                                onOpen = { dest = Dest.Player(it, back = Dest.Following) },
+                                onChannel = { dest = Dest.Channel(it) },
+                                onSearch = { dest = Dest.Search },
+                                onCategories = { dest = Dest.Categories },
+                                onSettings = { dest = Dest.Settings },
+                                background = if (app.settings.festive) FestiveBackground else SolidColor(Bg),
+                            )
+                        }
+                        if (app.settings.festive) Festive(home) else home()
                     }
                     Dest.Settings -> SettingsScreen(app.settings, app.vodProgress, app.updater)
                     Dest.Categories -> {

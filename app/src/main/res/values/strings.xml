@@ -226,6 +226,8 @@
         <item quantity="one">%d video saved on this TV.</item>
         <item quantity="other">%d videos saved on this TV.</item>
     </plurals>
+    <string name="settings_festive">Snow on Home</string>
+    <string name="settings_festive_detail">Falling snow and a wine-colored background. Turn it off if Home feels slow.</string>
     <string name="settings_high_quality">High quality (HEVC/AV1)</string>
     <string name="settings_high_quality_detail">Uses HEVC/AV1 when the channel sends it. Turn it off if the video stutters.</string>
     <string name="quality_source">%1$s (source)</string>

@@ -55,6 +55,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Installs next to the signed release instead of colliding with it.
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
